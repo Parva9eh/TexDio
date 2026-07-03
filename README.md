@@ -20,13 +20,18 @@ This is a clean rewrite of the original TexDio capstone project. This repo is th
 
 ## Setup
 
+See **[SETUP.md](./SETUP.md)** for step-by-step Azure Portal instructions.
+
 ```bash
 # Install dependencies
 npm run install:all
 
 # Configure environment
 cp .env.example server/.env
-# Edit server/.env with your Azure keys and endpoint URLs
+# Edit server/.env with your Azure keys (see SETUP.md)
+
+# Verify Azure connectivity
+npm run check:azure
 
 # Run both client and server
 npm run dev
