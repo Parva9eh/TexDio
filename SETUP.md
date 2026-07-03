@@ -202,15 +202,6 @@ You should see:
 ✓ Translator: connected
 ```
 
-### Common errors
-
-| Error                     | Fix                                                            |
-| ------------------------- | -------------------------------------------------------------- |
-| `401 PermissionDenied`    | Wrong key, or key doesn't match the endpoint region            |
-| `Vision OCR failed (404)` | Endpoint URL is wrong — use the full URL from Azure Portal     |
-| `Speech token failed`     | `AZURE_SPEECH_REGION` doesn't match the Speech resource region |
-| `Translator failed (401)` | Use the Translator resource key, not the Vision key            |
-
 ---
 
 ## Step 4 — Run TexDio

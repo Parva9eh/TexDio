@@ -19,6 +19,10 @@ function record(name, ok, detail) {
   console.log(`${icon} ${name}: ${detail}`);
 }
 
+function usesImageAnalysisV4(endpoint) {
+  return endpoint.includes(".cognitiveservices.azure.com");
+}
+
 async function checkSpeech() {
   const key = requireEnv("AZURE_SPEECH_KEY");
   const region = requireEnv("AZURE_SPEECH_REGION");
@@ -68,11 +72,39 @@ async function checkTranslator() {
   }
 }
 
-async function checkVision() {
-  const key = requireEnv("AZURE_VISION_KEY");
-  const endpoint = requireEnv("AZURE_VISION_ENDPOINT").replace(/\/$/, "");
-  const apiVersion = process.env.AZURE_VISION_API_VERSION?.trim() || "2023-10-01";
+async function pollReadV32(operationLocation, key) {
+  for (let attempt = 0; attempt < 30; attempt++) {
+    await new Promise((r) => setTimeout(r, 1000));
 
+    const response = await fetch(operationLocation, {
+      headers: { "Ocp-Apim-Subscription-Key": key },
+    });
+
+    if (!response.ok) {
+      const body = await response.text();
+      throw new Error(`Vision poll failed (${response.status}): ${body}`);
+    }
+
+    const data = await response.json();
+    if (data.status === "succeeded") {
+      const text = (data?.analyzeResult?.readResults ?? [])
+        .flatMap((page) => page.lines ?? [])
+        .map((line) => line.text)
+        .join("\n")
+        .trim();
+      if (!text) throw new Error("Vision OCR succeeded but returned no text");
+      return;
+    }
+    if (data.status === "failed") {
+      throw new Error("Vision OCR processing failed");
+    }
+  }
+
+  throw new Error("Vision OCR timed out");
+}
+
+async function checkVisionV4(endpoint, key) {
+  const apiVersion = process.env.AZURE_VISION_API_VERSION?.trim() || "2023-10-01";
   const params = new URLSearchParams({
     "api-version": apiVersion,
     features: "read",
@@ -96,10 +128,45 @@ async function checkVision() {
   }
 
   const data = await response.json();
-  const text = data?.readResult?.content;
-  if (!text?.trim()) {
+  if (!data?.readResult?.content?.trim()) {
     throw new Error("Vision OCR succeeded but returned no text");
   }
+}
+
+async function checkVisionV32(endpoint, key) {
+  const response = await fetch(`${endpoint}/vision/v3.2/read/analyze`, {
+    method: "POST",
+    headers: {
+      "Ocp-Apim-Subscription-Key": key,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ url: SAMPLE_IMAGE_URL }),
+  });
+
+  if (!response.ok) {
+    const body = await response.text();
+    throw new Error(`Vision OCR failed (${response.status}): ${body}`);
+  }
+
+  const operationLocation = response.headers.get("Operation-Location");
+  if (!operationLocation) {
+    throw new Error("Vision OCR did not return an operation location");
+  }
+
+  await pollReadV32(operationLocation, key);
+}
+
+async function checkVision() {
+  const key = requireEnv("AZURE_VISION_KEY");
+  const endpoint = requireEnv("AZURE_VISION_ENDPOINT").replace(/\/$/, "");
+
+  if (usesImageAnalysisV4(endpoint)) {
+    await checkVisionV4(endpoint, key);
+    return "connected";
+  }
+
+  await checkVisionV32(endpoint, key);
+  return "connected";
 }
 
 console.log("TexDio Azure configuration check\n");
@@ -131,7 +198,6 @@ if (!envOk) {
 console.log("\nTesting Azure services...\n");
 
 for (const [name, fn] of [
-  ["Vision OCR", checkVision],
   ["Speech", checkSpeech],
   ["Translator", checkTranslator],
 ]) {
@@ -141,6 +207,13 @@ for (const [name, fn] of [
   } catch (err) {
     record(name, false, err.message);
   }
+}
+
+try {
+  const detail = await checkVision();
+  record("Vision OCR", true, detail);
+} catch (err) {
+  record("Vision OCR", false, err.message);
 }
 
 const failed = checks.filter((c) => !c.ok);
