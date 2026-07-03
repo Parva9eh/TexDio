@@ -1,5 +1,7 @@
 import { useState, useRef } from "react";
 import { createJobFromFile, createJobFromUrl } from "../api/client.js";
+import uploadIcon from "../assets/icons/upload.svg";
+import linkIcon from "../assets/icons/link.svg";
 
 export default function ImageInput({ onJobCreated, onError }) {
   const [tab, setTab] = useState("upload");
@@ -60,7 +62,7 @@ export default function ImageInput({ onJobCreated, onError }) {
   }
 
   return (
-    <div>
+    <div className="image-input">
       <div className="tabs" role="tablist">
         <button
           role="tab"
@@ -68,6 +70,7 @@ export default function ImageInput({ onJobCreated, onError }) {
           onClick={() => setTab("upload")}
           aria-selected={tab === "upload"}
         >
+          <img src={uploadIcon} alt="" aria-hidden="true" />
           Upload
         </button>
         <button
@@ -76,6 +79,7 @@ export default function ImageInput({ onJobCreated, onError }) {
           onClick={() => setTab("url")}
           aria-selected={tab === "url"}
         >
+          <img src={linkIcon} alt="" aria-hidden="true" />
           Image URL
         </button>
       </div>
@@ -101,21 +105,31 @@ export default function ImageInput({ onJobCreated, onError }) {
             accept="image/*"
             onChange={(e) => handleFile(e.target.files[0])}
           />
+          <img
+            className="dropzone__icon"
+            src={uploadIcon}
+            alt=""
+            aria-hidden="true"
+          />
           <span className="dropzone-label">
             <strong>Click to browse</strong> or drag and drop an image here
           </span>
+          <span className="dropzone-hint">JPEG, PNG, or WebP up to 10 MB</span>
         </div>
       )}
 
       {tab === "url" && (
         <form className="url-form" onSubmit={handleUrlSubmit}>
-          <input
-            type="url"
-            placeholder="https://example.com/image.jpg"
-            value={url}
-            onChange={(e) => setUrl(e.target.value)}
-            aria-label="Image URL"
-          />
+          <div className="url-form__field">
+            <img src={linkIcon} alt="" aria-hidden="true" />
+            <input
+              type="url"
+              placeholder="https://example.com/image.jpg"
+              value={url}
+              onChange={(e) => setUrl(e.target.value)}
+              aria-label="Image URL"
+            />
+          </div>
           <button type="submit" className="btn btn-primary" disabled={loading}>
             Submit
           </button>
@@ -130,7 +144,9 @@ export default function ImageInput({ onJobCreated, onError }) {
       )}
 
       {preview && !loading && (
-        <img src={preview} alt="Uploaded preview" className="preview-image" />
+        <div className="preview">
+          <img src={preview} alt="Uploaded preview" className="preview-image" />
+        </div>
       )}
     </div>
   );

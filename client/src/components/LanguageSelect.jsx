@@ -5,6 +5,8 @@ import {
   getAudioUrl,
   getTextDownloadUrl,
 } from "../api/client.js";
+import textIcon from "../assets/icons/text.svg";
+import musicIcon from "../assets/icons/music-note.svg";
 
 export default function LanguageSelect({ job, regions, onError }) {
   const [language, setLanguage] = useState("en-US");
@@ -161,13 +163,20 @@ export default function LanguageSelect({ job, regions, onError }) {
             Your browser does not support audio playback.
           </audio>
           <div className="downloads">
-            <a href={getTextDownloadUrl(currentJob.id)} download>
+            <a
+              className="download-link"
+              href={getTextDownloadUrl(currentJob.id)}
+              download
+            >
+              <img src={textIcon} alt="" aria-hidden="true" />
               Download text
             </a>
             <a
+              className="download-link"
               href={`${getAudioUrl(currentJob.id)}?t=${audioKey}`}
               download="texdio-audio.wav"
             >
+              <img src={musicIcon} alt="" aria-hidden="true" />
               Download audio
             </a>
           </div>

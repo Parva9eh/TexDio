@@ -1,11 +1,16 @@
 import { useState, useEffect } from "react";
 import { getRegions } from "./api/client.js";
+import Header from "./components/Header.jsx";
+import Hero from "./components/Hero.jsx";
+import FeatureStrip from "./components/FeatureStrip.jsx";
 import ImageInput from "./components/ImageInput.jsx";
 import LanguageSelect from "./components/LanguageSelect.jsx";
+import uploadIcon from "./assets/icons/upload.svg";
+import musicIcon from "./assets/icons/music-note.svg";
 
 const STEPS = [
-  { id: 0, label: "Upload image" },
-  { id: 1, label: "Language & voice" },
+  { id: 0, label: "Upload Image", icon: uploadIcon },
+  { id: 1, label: "Language & Voice", icon: musicIcon },
 ];
 
 export default function App() {
@@ -37,10 +42,8 @@ export default function App() {
   if (loadingRegions) {
     return (
       <div className="app">
-        <header className="header">
-          <h1>TexDio</h1>
-        </header>
-        <main className="main">
+        <Header />
+        <main className="main main--centered">
           <div className="loading">
             <div className="spinner" />
             Loading…
@@ -52,10 +55,9 @@ export default function App() {
 
   return (
     <div className="app">
-      <header className="header">
-        <h1>TexDio</h1>
-        <p>Turn images of text into editable text and audio</p>
-      </header>
+      <Header />
+      <Hero />
+      <FeatureStrip />
 
       <main className="main">
         <div className="card">
@@ -67,9 +69,10 @@ export default function App() {
                   step === s.id ? "active" : step > s.id ? "done" : ""
                 }`}
               >
-                <span>
-                  {s.id + 1}. {s.label}
+                <span className="step__icon" aria-hidden="true">
+                  <img src={s.icon} alt="" />
                 </span>
+                <span className="step__label">{s.label}</span>
               </div>
             ))}
           </nav>
@@ -105,6 +108,13 @@ export default function App() {
           </div>
         </div>
       </main>
+
+      <footer className="footer">
+        <p>
+          TexDio helps people with communication and learning challenges by
+          turning text-based images into editable text and downloadable audio.
+        </p>
+      </footer>
     </div>
   );
 }
