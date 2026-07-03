@@ -13,7 +13,9 @@ export default function ImageInput({ onJobCreated, onError }) {
 
   async function handleFile(file) {
     if (!file?.type.startsWith("image/")) {
-      onError("Please select a valid image file.");
+      onError(
+        "Please choose a JPEG, PNG, or WebP image file."
+      );
       return;
     }
 
@@ -35,7 +37,7 @@ export default function ImageInput({ onJobCreated, onError }) {
   async function handleUrlSubmit(e) {
     e.preventDefault();
     if (!url.trim()) {
-      onError("Please enter an image URL.");
+      onError("Please enter a valid image link.");
       return;
     }
 
