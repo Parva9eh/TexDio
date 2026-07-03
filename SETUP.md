@@ -11,6 +11,96 @@ All three support the **F0 (free)** tier, which is enough for development and pe
 
 ---
 
+## Git — when GitHub and your local repo differ
+
+This can happen if:
+
+- You built the project locally first, then created GitHub with a **LICENSE** or **README** initial commit
+- You cloned the repo on another machine and made commits in both places
+- The remote has commits you do not have locally (or the other way around)
+
+`git push` will be rejected until the histories are aligned. **Do not use `git push --force`** unless you are certain you want to overwrite what is on GitHub.
+
+### 1. Inspect both sides
+
+```bash
+git fetch origin
+git log --oneline main
+echo "--- remote ---"
+git log --oneline origin/main
+```
+
+Check what the remote has that you lack. A common case is a single `Initial commit` that only adds `LICENSE`.
+
+### 2. Recommended — rebase local commits onto remote (what we used)
+
+Use this when your local branch has the real project history and the remote only has small bootstrap commits (e.g. LICENSE). This keeps a **linear** history: remote bootstrap first, then your work on top.
+
+```bash
+git fetch origin
+git rebase origin/main
+git push -u origin main
+```
+
+Example result:
+
+```
+6b39fb1 chore: add Azure setup guide and connectivity check script
+49bb2b3 docs: add README with setup and API overview
+...
+20eafa5 chore: initialize monorepo with gitignore and env template
+c476657 Initial commit   ← LICENSE from GitHub
+```
+
+If Git reports conflicts during rebase, fix the files, then:
+
+```bash
+git add <resolved-files>
+git rebase --continue
+```
+
+To abort and return to the pre-rebase state:
+
+```bash
+git rebase --abort
+```
+
+### 3. Alternative — merge unrelated histories
+
+Use this if you prefer a merge commit instead of rebasing, or if rebase is awkward for your situation:
+
+```bash
+git fetch origin
+git pull origin main --allow-unrelated-histories
+# resolve any conflicts, then:
+git add .
+git commit -m "Merge remote main with local TexDio v2 history"
+git push -u origin main
+```
+
+### 4. Starting fresh from GitHub on a new machine
+
+If you only need a copy of what is already on GitHub:
+
+```bash
+git clone https://github.com/YOUR-USERNAME/TexDio.git
+cd TexDio
+npm run install:all
+cp .env.example server/.env
+# edit server/.env — then continue from Step 3 below
+```
+
+### 5. When local is behind remote (same history, extra remote commits)
+
+If you have not diverged but simply missed pulls:
+
+```bash
+git pull --rebase origin main
+git push
+```
+
+---
+
 ## Step 1 — Create Azure resources
 
 Create **three separate resources**, each on pricing tier **Free F0**.
