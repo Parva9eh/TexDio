@@ -1,8 +1,15 @@
+import { PublicMessages } from "../utils/userErrors.js";
+
 export function errorHandler(err, _req, res, _next) {
   console.error(err);
 
   const status = err.status ?? 500;
-  const message = err.message ?? "Internal server error";
+  const isAppError = err.name === "AppError";
+  const message = isAppError
+    ? err.message
+    : status >= 500
+      ? PublicMessages.GENERIC_RETRY
+      : (err.message ?? PublicMessages.GENERIC);
 
   res.status(status).json({
     error: message,

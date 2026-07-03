@@ -1,5 +1,10 @@
 import fs from "fs/promises";
 import { AppError } from "../middleware/errorHandler.js";
+import {
+  PublicMessages,
+  mapOcrError,
+  mapServiceConfigError,
+} from "../utils/userErrors.js";
 
 const API_VERSION = process.env.AZURE_VISION_API_VERSION ?? "2023-10-01";
 
@@ -8,10 +13,7 @@ function getVisionConfig() {
   const endpoint = process.env.AZURE_VISION_ENDPOINT;
 
   if (!key || !endpoint) {
-    throw new AppError(
-      "Azure Vision is not configured. Set AZURE_VISION_KEY and AZURE_VISION_ENDPOINT in server/.env",
-      503
-    );
+    throw new AppError(mapServiceConfigError("vision"), 503);
   }
 
   return { key, endpoint: endpoint.replace(/\/$/, "") };
@@ -68,7 +70,7 @@ async function pollReadV32Result(operationLocation, key, maxAttempts = 30) {
 
     if (!response.ok) {
       const body = await response.text();
-      throw new AppError(`OCR poll failed: ${response.status} ${body}`, 502);
+      throw new AppError(mapOcrError(response.status, body), 502);
     }
 
     const data = await response.json();
@@ -76,17 +78,17 @@ async function pollReadV32Result(operationLocation, key, maxAttempts = 30) {
     if (data.status === "succeeded") {
       const text = extractTextFromReadV32Result(data);
       if (!text) {
-        throw new AppError("No text found in the image", 422);
+        throw new AppError(PublicMessages.NO_TEXT_IN_IMAGE, 422);
       }
       return text;
     }
 
     if (data.status === "failed") {
-      throw new AppError("OCR processing failed", 502);
+      throw new AppError(PublicMessages.OCR_FAILED, 502);
     }
   }
 
-  throw new AppError("OCR timed out", 504);
+  throw new AppError(PublicMessages.OCR_TIMEOUT, 504);
 }
 
 async function startReadV32Analysis({ key, endpoint, init }) {
@@ -100,12 +102,12 @@ async function startReadV32Analysis({ key, endpoint, init }) {
 
   if (!response.ok) {
     const body = await response.text();
-    throw new AppError(`OCR request failed: ${response.status} ${body}`, 502);
+    throw new AppError(mapOcrError(response.status, body), 502);
   }
 
   const operationLocation = response.headers.get("Operation-Location");
   if (!operationLocation) {
-    throw new AppError("OCR did not return an operation location", 502);
+    throw new AppError(PublicMessages.OCR_UNAVAILABLE, 502);
   }
 
   return pollReadV32Result(operationLocation, key);
@@ -122,14 +124,14 @@ async function analyzeImageV4({ key, endpoint, init }) {
 
   if (!response.ok) {
     const body = await response.text();
-    throw new AppError(`OCR request failed: ${response.status} ${body}`, 502);
+    throw new AppError(mapOcrError(response.status, body), 502);
   }
 
   const data = await response.json();
   const text = extractTextFromAnalyzeResult(data);
 
   if (!text) {
-    throw new AppError("No text found in the image", 422);
+    throw new AppError(PublicMessages.NO_TEXT_IN_IMAGE, 422);
   }
 
   return text;

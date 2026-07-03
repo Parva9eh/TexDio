@@ -1,15 +1,17 @@
 import { v4 as uuidv4 } from "uuid";
 import { AppError } from "../middleware/errorHandler.js";
+import {
+  PublicMessages,
+  mapServiceConfigError,
+  mapTranslateError,
+} from "../utils/userErrors.js";
 
 function getTranslatorConfig() {
   const key = process.env.AZURE_TRANSLATOR_KEY;
   const region = process.env.AZURE_TRANSLATOR_REGION ?? "global";
 
   if (!key) {
-    throw new AppError(
-      "Azure Translator is not configured. Set AZURE_TRANSLATOR_KEY in server/.env",
-      503
-    );
+    throw new AppError(mapServiceConfigError("translator"), 503);
   }
 
   return { key, region };
@@ -36,14 +38,14 @@ export async function translateText(text, targetLanguage) {
 
   if (!response.ok) {
     const body = await response.text();
-    throw new AppError(`Translation failed: ${response.status} ${body}`, 502);
+    throw new AppError(mapTranslateError(response.status, body), 502);
   }
 
   const data = await response.json();
   const translated = data?.[0]?.translations?.[0]?.text;
 
   if (!translated) {
-    throw new AppError("Translation returned no text", 502);
+    throw new AppError(PublicMessages.TRANSLATION_FAILED, 502);
   }
 
   return translated;

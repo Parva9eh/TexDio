@@ -1,15 +1,17 @@
 import fs from "fs/promises";
 import { AppError } from "../middleware/errorHandler.js";
+import {
+  PublicMessages,
+  mapServiceConfigError,
+  mapTtsError,
+} from "../utils/userErrors.js";
 
 function getSpeechConfig() {
   const key = process.env.AZURE_SPEECH_KEY;
   const region = process.env.AZURE_SPEECH_REGION;
 
   if (!key || !region) {
-    throw new AppError(
-      "Azure Speech is not configured. Set AZURE_SPEECH_KEY and AZURE_SPEECH_REGION in server/.env",
-      503
-    );
+    throw new AppError(mapServiceConfigError("speech"), 503);
   }
 
   return { key, region };
@@ -25,7 +27,7 @@ async function getAccessToken(key, region) {
   );
 
   if (!response.ok) {
-    throw new AppError(`Failed to get speech token: ${response.status}`, 502);
+    throw new AppError(PublicMessages.SPEECH_UNAVAILABLE, 502);
   }
 
   return response.text();
@@ -65,7 +67,7 @@ export async function synthesizeSpeech(text, voice, language, outputPath) {
 
   if (!response.ok) {
     const body = await response.text();
-    throw new AppError(`TTS failed: ${response.status} ${body}`, 502);
+    throw new AppError(mapTtsError(response.status, body), 502);
   }
 
   const buffer = Buffer.from(await response.arrayBuffer());
