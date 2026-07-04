@@ -1,5 +1,6 @@
 import fs from "fs/promises";
 import { AppError } from "../middleware/errorHandler.js";
+import { prepareTextForSpeech } from "../utils/speechText.js";
 import {
   PublicMessages,
   mapServiceConfigError,
@@ -49,7 +50,8 @@ function buildSsml(text, voice, language) {
 export async function synthesizeSpeechBuffer(text, voice, language) {
   const { key, region } = getSpeechConfig();
   const token = await getAccessToken(key, region);
-  const ssml = buildSsml(text, voice, language);
+  const normalized = prepareTextForSpeech(text);
+  const ssml = buildSsml(normalized, voice, language);
 
   const response = await fetch(
     `https://${region}.tts.speech.microsoft.com/cognitiveservices/v1`,

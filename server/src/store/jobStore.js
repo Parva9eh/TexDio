@@ -38,6 +38,7 @@ export async function createJob({ sourceType, sourceValue }) {
     targetLanguage: null,
     voice: null,
     audioReady: false,
+    speechCacheKey: null,
     error: null,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
@@ -94,4 +95,17 @@ export async function readJobText(id, filename = "text.txt") {
 
 export function getAudioPath(id) {
   return path.join(STORAGE_ROOT, id, "audio.wav");
+}
+
+export function getSpeechCachePath(id) {
+  return path.join(STORAGE_ROOT, id, "speech-cache.wav");
+}
+
+export async function clearSpeechCache(id) {
+  try {
+    await fs.unlink(getSpeechCachePath(id));
+  } catch {
+    // cache file may not exist
+  }
+  return updateJob(id, { speechCacheKey: null });
 }
