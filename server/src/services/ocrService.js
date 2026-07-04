@@ -7,6 +7,7 @@ import {
 } from "../utils/userErrors.js";
 
 const API_VERSION = process.env.AZURE_VISION_API_VERSION ?? "2023-10-01";
+const LOW_CONFIDENCE = 0.85;
 
 function getVisionConfig() {
   const key = process.env.AZURE_VISION_KEY;
@@ -31,32 +32,51 @@ function buildAnalyzeUrl() {
   return `/imageanalysis:analyze?${params}`;
 }
 
+function collectWords(lines) {
+  return (lines ?? [])
+    .flatMap((line) => line.words ?? [])
+    .map((word) => ({
+      text: word.text ?? word.content ?? "",
+      confidence: word.confidence ?? 1,
+    }))
+    .filter((word) => word.text);
+}
+
 function extractFromAnalyzeResult(data) {
   const content = data?.readResult?.content;
   let text = "";
+  let words = [];
 
   if (typeof content === "string" && content.trim()) {
     text = content.trim();
-  } else {
-    const lines = data?.readResult?.blocks?.flatMap((block) =>
-      (block.lines ?? []).map((line) => line.text)
-    );
-    text = lines?.length ? lines.join("\n").trim() : "";
   }
 
-  return { text, detectedLanguage: data?.readResult?.language ?? null };
+  const lines = data?.readResult?.blocks?.flatMap((block) => block.lines ?? []);
+  if (lines?.length) {
+    if (!text) {
+      text = lines.map((line) => line.text).join("\n").trim();
+    }
+    words = collectWords(lines);
+  }
+
+  return {
+    text,
+    detectedLanguage: data?.readResult?.language ?? null,
+    ocrWords: words,
+  };
 }
 
 function extractFromReadV32Result(data) {
   const results = data?.analyzeResult?.readResults ?? [];
-  const text = results
-    .flatMap((page) => page.lines ?? [])
-    .map((line) => line.text)
-    .join("\n")
-    .trim();
+  const lines = results.flatMap((page) => page.lines ?? []);
+  const text = lines.map((line) => line.text).join("\n").trim();
   const detectedLanguage = results.find((page) => page.language)?.language ?? null;
 
-  return { text, detectedLanguage };
+  return {
+    text,
+    detectedLanguage,
+    ocrWords: collectWords(lines),
+  };
 }
 
 async function sleep(ms) {
@@ -79,11 +99,11 @@ async function pollReadV32Result(operationLocation, key, maxAttempts = 30) {
     const data = await response.json();
 
     if (data.status === "succeeded") {
-      const { text, detectedLanguage } = extractFromReadV32Result(data);
-      if (!text) {
+      const result = extractFromReadV32Result(data);
+      if (!result.text) {
         throw new AppError(PublicMessages.NO_TEXT_IN_IMAGE, 422);
       }
-      return { text, detectedLanguage };
+      return result;
     }
 
     if (data.status === "failed") {
@@ -131,13 +151,13 @@ async function analyzeImageV4({ key, endpoint, init }) {
   }
 
   const data = await response.json();
-  const { text, detectedLanguage } = extractFromAnalyzeResult(data);
+  const result = extractFromAnalyzeResult(data);
 
-  if (!text) {
+  if (!result.text) {
     throw new AppError(PublicMessages.NO_TEXT_IN_IMAGE, 422);
   }
 
-  return { text, detectedLanguage };
+  return result;
 }
 
 async function extractText({ key, endpoint, init }) {
@@ -147,6 +167,8 @@ async function extractText({ key, endpoint, init }) {
 
   return startReadV32Analysis({ key, endpoint, init });
 }
+
+export { LOW_CONFIDENCE };
 
 export async function extractTextFromImage(filePath) {
   const config = getVisionConfig();
