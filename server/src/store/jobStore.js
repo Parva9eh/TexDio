@@ -30,6 +30,10 @@ export async function createJob({ sourceType, sourceValue }) {
     status: JobStatus.PENDING,
     text: null,
     detectedLanguage: null,
+    ocrWords: [],
+    imageFileName: null,
+    shareToken: null,
+    shareExpiresAt: null,
     translatedText: null,
     targetLanguage: null,
     voice: null,
@@ -46,6 +50,17 @@ export async function createJob({ sourceType, sourceValue }) {
 
 export function getJob(id) {
   return jobs.get(id) ?? null;
+}
+
+export function getJobByShareToken(token) {
+  for (const job of jobs.values()) {
+    if (job.shareToken !== token) continue;
+    if (job.shareExpiresAt && new Date(job.shareExpiresAt) < new Date()) {
+      return null;
+    }
+    return job;
+  }
+  return null;
 }
 
 export async function updateJob(id, updates) {
