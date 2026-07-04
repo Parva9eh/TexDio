@@ -1,12 +1,10 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, lazy, Suspense } from "react";
 import { getRegions, getJob } from "./api/client.js";
 import { saveSession, loadSession, clearSession } from "./utils/session.js";
+import { trackEvent } from "./utils/analytics.js";
 import Header from "./components/Header.jsx";
 import Hero from "./components/Hero.jsx";
 import FeatureStrip from "./components/FeatureStrip.jsx";
-import HowItWorks from "./components/HowItWorks.jsx";
-import UseCases from "./components/UseCases.jsx";
-import PrivacyNotice from "./components/PrivacyNotice.jsx";
 import Stepper from "./components/Stepper.jsx";
 import StepSection from "./components/StepSection.jsx";
 import Alert from "./components/Alert.jsx";
@@ -14,8 +12,14 @@ import ImageInput from "./components/ImageInput.jsx";
 import TextEntry from "./components/TextEntry.jsx";
 import LanguageSelect from "./components/LanguageSelect.jsx";
 import Footer from "./components/Footer.jsx";
+import PrivacyNotice from "./components/PrivacyNotice.jsx";
+import PrivacyModal from "./components/PrivacyModal.jsx";
+import ResumeBanner from "./components/ResumeBanner.jsx";
 import uploadIcon from "./assets/icons/upload.svg";
 import musicIcon from "./assets/icons/music-note.svg";
+
+const HowItWorks = lazy(() => import("./components/HowItWorks.jsx"));
+const UseCases = lazy(() => import("./components/UseCases.jsx"));
 
 const STEPS = [
   { id: 0, label: "Upload Image", icon: uploadIcon },
@@ -57,6 +61,9 @@ export default function App() {
   const [success, setSuccess] = useState(null);
   const [loadingRegions, setLoadingRegions] = useState(true);
   const [restoringSession, setRestoringSession] = useState(true);
+  const [pendingSession, setPendingSession] = useState(null);
+  const [privacyOpen, setPrivacyOpen] = useState(false);
+
   const handleError = useCallback((message, recovery = null) => {
     setError(message);
     setErrorRecovery(recovery);
@@ -75,7 +82,9 @@ export default function App() {
     setError(null);
     setErrorRecovery(null);
     setSuccess(null);
+    setPendingSession(null);
     clearSession();
+    trackEvent("session_reset");
   }, []);
 
   useEffect(() => {
@@ -92,29 +101,56 @@ export default function App() {
       return;
     }
 
-    if (session.jobId) {
-      getJob(session.jobId)
-        .then((restoredJob) => {
-          if (restoredJob.status === "ready") {
-            setJob(restoredJob);
-            setStep(session.step ?? 1);
-          } else {
-            clearSession();
-          }
-        })
-        .catch(() => clearSession())
-        .finally(() => setRestoringSession(false));
-    } else if (session.step === 1) {
-      setStep(1);
-      setRestoringSession(false);
-    } else {
-      setRestoringSession(false);
-    }
+    setPendingSession(session);
+    setRestoringSession(false);
   }, []);
 
   useEffect(() => {
+    if (pendingSession) return;
     saveSession({ jobId: job?.id ?? null, step });
-  }, [job?.id, step]);
+  }, [job?.id, step, pendingSession]);
+
+  useEffect(() => {
+    function onKeyDown(e) {
+      if (e.key === "Escape") {
+        setError(null);
+        setErrorRecovery(null);
+        setPrivacyOpen(false);
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
+  async function handleResumeSession() {
+    if (!pendingSession) return;
+
+    if (pendingSession.jobId) {
+      try {
+        const restoredJob = await getJob(pendingSession.jobId);
+        if (restoredJob.status === "ready") {
+          setJob(restoredJob);
+          setStep(pendingSession.step ?? 1);
+          trackEvent("session_resumed", { step: pendingSession.step });
+        } else {
+          clearSession();
+        }
+      } catch {
+        clearSession();
+      }
+    } else if (pendingSession.step === 1) {
+      setStep(1);
+      trackEvent("session_resumed", { step: 1 });
+    }
+
+    setPendingSession(null);
+  }
+
+  function handleDismissResume() {
+    clearSession();
+    setPendingSession(null);
+    trackEvent("session_dismissed");
+  }
 
   function handleJobCreated(newJob) {
     setJob(newJob);
@@ -147,7 +183,7 @@ export default function App() {
   if (loadingRegions || restoringSession) {
     return (
       <div className="app">
-        <Header />
+        <Header onPrivacyClick={() => setPrivacyOpen(true)} />
         <main className="main main--centered">
           <div className="loading">
             <div className="spinner" />
@@ -162,14 +198,21 @@ export default function App() {
 
   return (
     <div className="app">
-      <Header />
+      <Header onPrivacyClick={() => setPrivacyOpen(true)} />
       <Hero />
       <FeatureStrip />
 
       <main className="main">
-        <PrivacyNotice />
+        {pendingSession && (
+          <ResumeBanner
+            onResume={handleResumeSession}
+            onDismiss={handleDismissResume}
+          />
+        )}
 
-        <div className="card card-enter">
+        <PrivacyNotice onLearnMore={() => setPrivacyOpen(true)} />
+
+        <div className={`card card-enter card--step-${step}`}>
           <Stepper
             steps={STEPS}
             currentStep={step}
@@ -179,6 +222,7 @@ export default function App() {
           <StepSection
             title={stepInfo.title}
             description={stepInfo.description}
+            active
           >
             {step === 0 && (
               <ImageInput
@@ -247,11 +291,14 @@ export default function App() {
       </main>
 
       <section className="info-section" aria-label="About TexDio">
-        <HowItWorks />
-        <UseCases />
+        <Suspense fallback={<div className="loading"><div className="spinner" />Loading…</div>}>
+          <HowItWorks />
+          <UseCases />
+        </Suspense>
       </section>
 
-      <Footer />
+      <Footer onPrivacyClick={() => setPrivacyOpen(true)} />
+      <PrivacyModal open={privacyOpen} onClose={() => setPrivacyOpen(false)} />
     </div>
   );
 }
