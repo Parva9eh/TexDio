@@ -2,6 +2,7 @@ import { Router } from "express";
 import fs from "fs/promises";
 import path from "path";
 import mime from "mime-types";
+import crypto from "crypto";
 import { createRequire } from "module";
 
 const require = createRequire(import.meta.url);
@@ -26,6 +27,8 @@ import {
 } from "../services/translateService.js";
 import { synthesizeSpeech, synthesizeSpeechBuffer } from "../services/ttsService.js";
 import { VOICE_PREVIEW_TEXT } from "../config/previewText.js";
+import { textToSrt } from "../utils/srt.js";
+import { buildEpubBuffer } from "../utils/epub.js";
 
 const router = Router();
 
@@ -34,8 +37,8 @@ async function resolveDetectedLanguage(text, ocrLanguage) {
   return detectLanguage(text);
 }
 
-async function completeOcrJob(jobId, ocrResult) {
-  const { text, detectedLanguage: ocrLanguage } = ocrResult;
+async function completeOcrJob(jobId, ocrResult, imageFileName = null) {
+  const { text, detectedLanguage: ocrLanguage, ocrWords = [] } = ocrResult;
   const detectedLanguage = await resolveDetectedLanguage(text, ocrLanguage);
 
   await writeJobText(jobId, text);
@@ -43,6 +46,8 @@ async function completeOcrJob(jobId, ocrResult) {
     status: JobStatus.READY,
     text,
     detectedLanguage,
+    ocrWords,
+    imageFileName,
     translatedText: null,
     audioReady: false,
   });
@@ -69,7 +74,7 @@ router.post(
 
     try {
       const ocrResult = await extractTextFromImage(imagePath);
-      const updated = await completeOcrJob(job.id, ocrResult);
+      const updated = await completeOcrJob(job.id, ocrResult, file.name);
       res.status(201).json(publicJob(updated));
     } catch (err) {
       await updateJob(job.id, {
@@ -299,6 +304,124 @@ router.get(
 );
 
 router.get(
+  "/:id/image",
+  asyncHandler(async (req, res) => {
+    const job = getJob(req.params.id);
+    if (!job) throw new AppError(PublicMessages.JOB_NOT_FOUND, 404);
+    if (!job.imageFileName) {
+      throw new AppError("No image is available for this job.", 404);
+    }
+
+    const imagePath = path.join(getJobDir(job.id), job.imageFileName);
+
+    try {
+      await fs.access(imagePath);
+    } catch {
+      throw new AppError("Image file not found.", 404);
+    }
+
+    res.setHeader("Content-Type", mime.lookup(imagePath) || "image/jpeg");
+    res.setHeader("Cache-Control", "private, max-age=3600");
+    res.send(await fs.readFile(imagePath));
+  })
+);
+
+router.post(
+  "/:id/share",
+  asyncHandler(async (req, res) => {
+    const job = getJob(req.params.id);
+    if (!job) throw new AppError(PublicMessages.JOB_NOT_FOUND, 404);
+    if (job.status !== JobStatus.READY) {
+      throw new AppError(PublicMessages.TEXT_NOT_AVAILABLE, 404);
+    }
+
+    const shareToken = crypto.randomBytes(12).toString("hex");
+    const shareExpiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+
+    await updateJob(job.id, { shareToken, shareExpiresAt });
+
+    res.json({
+      shareToken,
+      shareUrl: `/share/${shareToken}`,
+      expiresAt: shareExpiresAt,
+    });
+  })
+);
+
+router.post(
+  "/:id/speech/word",
+  asyncHandler(async (req, res) => {
+    const job = getJob(req.params.id);
+    if (!job) throw new AppError(PublicMessages.JOB_NOT_FOUND, 404);
+    if (job.status !== JobStatus.READY) {
+      throw new AppError(PublicMessages.JOB_NOT_READY_SPEECH, 409);
+    }
+
+    const { word, voice, language } = req.body;
+    if (!word || typeof word !== "string" || !word.trim()) {
+      throw new AppError("Please provide a word to pronounce.", 400);
+    }
+    if (!voice || !language) {
+      throw new AppError(PublicMessages.VOICE_REQUIRED, 400);
+    }
+
+    const buffer = await synthesizeSpeechBuffer(word.trim(), voice, language);
+
+    res.setHeader("Content-Type", "audio/wav");
+    res.setHeader("Content-Disposition", 'inline; filename="word.wav"');
+    res.send(buffer);
+  })
+);
+
+router.get(
+  "/:id/srt/download",
+  asyncHandler(async (req, res) => {
+    const job = getJob(req.params.id);
+    if (!job) throw new AppError(PublicMessages.JOB_NOT_FOUND, 404);
+    if (job.status !== JobStatus.READY) {
+      throw new AppError(PublicMessages.TEXT_NOT_AVAILABLE, 404);
+    }
+
+    const text =
+      job.translatedText ??
+      job.text ??
+      (await readJobText(job.id));
+
+    const srt = textToSrt(text);
+
+    res.setHeader("Content-Type", "application/x-subrip; charset=utf-8");
+    res.setHeader("Content-Disposition", 'attachment; filename="texdio-captions.srt"');
+    res.send(srt);
+  })
+);
+
+router.get(
+  "/:id/epub/download",
+  asyncHandler(async (req, res) => {
+    const job = getJob(req.params.id);
+    if (!job) throw new AppError(PublicMessages.JOB_NOT_FOUND, 404);
+    if (job.status !== JobStatus.READY) {
+      throw new AppError(PublicMessages.TEXT_NOT_AVAILABLE, 404);
+    }
+
+    const text =
+      job.translatedText ??
+      job.text ??
+      (await readJobText(job.id));
+
+    const buffer = await buildEpubBuffer({
+      title: "TexDio Export",
+      author: "TexDio",
+      text,
+    });
+
+    res.setHeader("Content-Type", "application/epub+zip");
+    res.setHeader("Content-Disposition", 'attachment; filename="texdio-export.epub"');
+    res.send(buffer);
+  })
+);
+
+router.get(
   "/:id/download/all",
   asyncHandler(async (req, res) => {
     const job = getJob(req.params.id);
@@ -330,6 +453,8 @@ router.get(
       }
     }
 
+    archive.append(textToSrt(text), { name: "captions.srt" });
+
     await archive.finalize();
   })
 );
@@ -342,10 +467,15 @@ function publicJob(job) {
     text: job.text,
     detectedLanguage: job.detectedLanguage,
     detectedLanguageName: getLanguageDisplayName(job.detectedLanguage),
+    ocrWords: job.ocrWords ?? [],
+    hasImage: Boolean(job.imageFileName),
+    imageUrl: job.imageFileName ? `/api/jobs/${job.id}/image` : null,
     translatedText: job.translatedText,
     targetLanguage: job.targetLanguage,
     voice: job.voice,
     audioReady: job.audioReady,
+    shareToken: job.shareToken,
+    shareExpiresAt: job.shareExpiresAt,
     error: job.error,
     createdAt: job.createdAt,
     updatedAt: job.updatedAt,

@@ -4,6 +4,7 @@ import cors from "cors";
 import fileUpload from "express-fileupload";
 import jobsRouter from "./routes/jobs.js";
 import regionsRouter from "./routes/regions.js";
+import shareRouter from "./routes/share.js";
 import { errorHandler } from "./middleware/errorHandler.js";
 
 const app = express();
@@ -29,6 +30,7 @@ app.get("/api/health", (_req, res) => {
 });
 
 app.use("/api/jobs", jobsRouter);
+app.use("/api/share", shareRouter);
 app.use("/api/regions", regionsRouter);
 
 app.use(errorHandler);
