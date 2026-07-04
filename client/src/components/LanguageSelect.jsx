@@ -3,6 +3,7 @@ import {
   translateJob,
   generateSpeech,
   updateJobText,
+  listenToText,
   previewVoice,
   pronounceWord,
   createShareLink,
@@ -13,12 +14,18 @@ import {
   getEpubDownloadUrl,
   getJobImageUrl,
 } from "../api/client.js";
+import {
+  VOICE_PREVIEW_SRC,
+  VOICE_PREVIEW_DEFAULT_LABEL,
+  getVoicePreviewLabel,
+} from "../config/voicePreview.js";
 import { trackEvent } from "../utils/analytics.js";
-import textIcon from "../assets/icons/text.svg";
 import musicIcon from "../assets/icons/music-note.svg";
 import AudioPlayer from "./AudioPlayer.jsx";
 import OcrTextView from "./OcrTextView.jsx";
 import CheckmarkBurst from "./CheckmarkBurst.jsx";
+import StatusMessage from "./StatusMessage.jsx";
+import ExportDownloads from "./ExportDownloads.jsx";
 
 function isEnglishLocale(locale) {
   return locale.toLowerCase().startsWith("en");
@@ -32,7 +39,13 @@ function countStats(text) {
   };
 }
 
-export default function LanguageSelect({ job, regions, onError, onSuccess }) {
+export default function LanguageSelect({
+  job,
+  regions,
+  onError,
+  statusMessage,
+  onClearStatus,
+}) {
   const [language, setLanguage] = useState("en-US");
   const [voice, setVoice] = useState("");
   const [currentJob, setCurrentJob] = useState(job);
@@ -44,10 +57,16 @@ export default function LanguageSelect({ job, regions, onError, onSuccess }) {
   const [copyLabel, setCopyLabel] = useState("Copy text");
   const [showCopyCheck, setShowCopyCheck] = useState(false);
   const [showAudioCheck, setShowAudioCheck] = useState(false);
-  const [previewUrl, setPreviewUrl] = useState(null);
-  const [showPreview, setShowPreview] = useState(false);
+  const [showListenCheck, setShowListenCheck] = useState(false);
+  const [previewSrc, setPreviewSrc] = useState(VOICE_PREVIEW_SRC);
+  const [previewLabel, setPreviewLabel] = useState(VOICE_PREVIEW_DEFAULT_LABEL);
+  const [previewBlobUrl, setPreviewBlobUrl] = useState(null);
+  const [previewPlayerKey, setPreviewPlayerKey] = useState(0);
+  const [listenUrl, setListenUrl] = useState(null);
+  const [showListen, setShowListen] = useState(false);
   const [textDirty, setTextDirty] = useState(false);
   const [audioGenerated, setAudioGenerated] = useState(job.audioReady ?? false);
+  const [localStatus, setLocalStatus] = useState(null);
   const [showConfidence, setShowConfidence] = useState(
     Boolean(job.ocrWords?.length)
   );
@@ -57,6 +76,7 @@ export default function LanguageSelect({ job, regions, onError, onSuccess }) {
   const [shareLoading, setShareLoading] = useState(false);
   const generateRef = useRef(null);
 
+  const displayStatus = localStatus ?? statusMessage;
   const stats = useMemo(() => countStats(editableText), [editableText]);
 
   useEffect(() => {
@@ -68,11 +88,31 @@ export default function LanguageSelect({ job, regions, onError, onSuccess }) {
   }, [job]);
 
   useEffect(() => {
+    if (!displayStatus) return undefined;
+    const timer = setTimeout(() => {
+      setLocalStatus(null);
+      onClearStatus?.();
+    }, 4000);
+    return () => clearTimeout(timer);
+  }, [displayStatus, onClearStatus]);
+
+  useEffect(() => {
     return () => {
-      if (previewUrl) URL.revokeObjectURL(previewUrl);
+      if (listenUrl) URL.revokeObjectURL(listenUrl);
       if (wordAudioUrl) URL.revokeObjectURL(wordAudioUrl);
+      if (previewBlobUrl) URL.revokeObjectURL(previewBlobUrl);
     };
-  }, [previewUrl, wordAudioUrl]);
+  }, [listenUrl, wordAudioUrl, previewBlobUrl]);
+
+  const resetPreviewToBundled = useCallback(() => {
+    setPreviewBlobUrl((prev) => {
+      if (prev) URL.revokeObjectURL(prev);
+      return null;
+    });
+    setPreviewSrc(VOICE_PREVIEW_SRC);
+    setPreviewLabel(VOICE_PREVIEW_DEFAULT_LABEL);
+    setPreviewPlayerKey((k) => k + 1);
+  }, []);
 
   const languages = useMemo(() => {
     const seen = new Set();
@@ -94,15 +134,20 @@ export default function LanguageSelect({ job, regions, onError, onSuccess }) {
     }
   }, [voices, voice]);
 
-  function clearPreview() {
-    if (previewUrl) URL.revokeObjectURL(previewUrl);
-    setPreviewUrl(null);
-    setShowPreview(false);
+  useEffect(() => {
+    resetPreviewToBundled();
+  }, [language, voice, resetPreviewToBundled]);
+
+  function clearListen() {
+    if (listenUrl) URL.revokeObjectURL(listenUrl);
+    setListenUrl(null);
+    setShowListen(false);
   }
 
   function markAudioStale() {
     setAudioGenerated(false);
     setCurrentJob((prev) => ({ ...prev, audioReady: false }));
+    clearListen();
   }
 
   async function saveText() {
@@ -114,35 +159,45 @@ export default function LanguageSelect({ job, regions, onError, onSuccess }) {
     return updated;
   }
 
+  async function prepareJobForSpeech() {
+    const savedJob = textDirty ? await saveText() : currentJob;
+    if (!isEnglishLocale(language)) {
+      const translated = await translateJob(savedJob.id, language);
+      setCurrentJob(translated);
+      setEditableText(translated.translatedText ?? "");
+      return translated;
+    }
+    return savedJob;
+  }
+
   const handleGenerateAudio = useCallback(async () => {
     onError(null);
     setLoading(true);
     setGeneratingAudio(true);
-    setLoadingPhase("speech");
     const start = performance.now();
 
     try {
-      const savedJob = textDirty ? await saveText() : currentJob;
-      let jobForSpeech = savedJob;
-
-      if (!isEnglishLocale(language)) {
-        setLoadingPhase("translate");
-        jobForSpeech = await translateJob(savedJob.id, language);
-        setCurrentJob(jobForSpeech);
-        setEditableText(jobForSpeech.translatedText ?? "");
-      }
+      setLoadingPhase("translate");
+      const jobForSpeech = await prepareJobForSpeech();
 
       setLoadingPhase("speech");
-      const updated = await generateSpeech(jobForSpeech.id, voice, language);
-      setCurrentJob(updated);
+      const result = await generateSpeech(jobForSpeech.id, voice, language);
+      const { reusedCache, ...jobData } = result;
+      clearListen();
+      setCurrentJob(jobData);
       setAudioGenerated(true);
       setAudioKey((k) => k + 1);
       setShowAudioCheck(true);
       setTimeout(() => setShowAudioCheck(false), 2000);
+      setLocalStatus(
+        reusedCache
+          ? "Audio file ready — reused your listen preview."
+          : "Audio file ready — play or download below."
+      );
       trackEvent("audio_generated", {
         durationMs: Math.round(performance.now() - start),
+        reusedCache: Boolean(reusedCache),
       });
-      onSuccess?.("Audio generated — play or download below.");
     } catch (err) {
       trackEvent("audio_error", { message: err.message });
       onError(err.message, { label: "Try again", action: "retry-speech" });
@@ -151,7 +206,7 @@ export default function LanguageSelect({ job, regions, onError, onSuccess }) {
       setLoadingPhase(null);
       setGeneratingAudio(false);
     }
-  }, [currentJob, editableText, language, onError, onSuccess, textDirty, voice]);
+  }, [currentJob, editableText, language, onError, textDirty, voice]);
 
   useEffect(() => {
     function onKeyDown(e) {
@@ -207,7 +262,7 @@ export default function LanguageSelect({ job, regions, onError, onSuccess }) {
   async function handleLanguageChange(e) {
     const newLang = e.target.value;
     setLanguage(newLang);
-    clearPreview();
+    clearListen();
     onError(null);
     setLoading(true);
 
@@ -234,7 +289,7 @@ export default function LanguageSelect({ job, regions, onError, onSuccess }) {
 
   function handleVoiceChange(e) {
     setVoice(e.target.value);
-    clearPreview();
+    clearListen();
   }
 
   async function handlePreviewVoice() {
@@ -243,11 +298,48 @@ export default function LanguageSelect({ job, regions, onError, onSuccess }) {
     setLoading(true);
     setLoadingPhase("preview");
     try {
-      if (textDirty) await saveText();
       const blob = await previewVoice(currentJob.id, voice, language);
-      if (previewUrl) URL.revokeObjectURL(previewUrl);
-      setPreviewUrl(URL.createObjectURL(blob));
-      setShowPreview(true);
+      const url = URL.createObjectURL(blob);
+      const langName =
+        languages.find((r) => r.locale === language)?.lang ?? language;
+      const gender =
+        voices.find((r) => r.voice === voice)?.gender ?? "selected voice";
+      setPreviewBlobUrl((prev) => {
+        if (prev) URL.revokeObjectURL(prev);
+        return url;
+      });
+      setPreviewSrc(url);
+      setPreviewLabel(getVoicePreviewLabel(langName, gender));
+      setPreviewPlayerKey((k) => k + 1);
+      trackEvent("voice_preview_loaded", { language, voice });
+    } catch (err) {
+      onError(err.message);
+    } finally {
+      setLoading(false);
+      setLoadingPhase(null);
+    }
+  }
+
+  async function handleListenToText() {
+    if (!voice || !editableText.trim()) return;
+    onError(null);
+    setLoading(true);
+    setLoadingPhase("listen");
+    try {
+      const jobForSpeech = await prepareJobForSpeech();
+      const { blob, reused } = await listenToText(jobForSpeech.id, voice, language);
+      if (listenUrl) URL.revokeObjectURL(listenUrl);
+      setListenUrl(URL.createObjectURL(blob));
+      setShowListen(true);
+      setAudioGenerated(false);
+      setShowListenCheck(true);
+      setTimeout(() => setShowListenCheck(false), 2000);
+      setLocalStatus(
+        reused
+          ? "Loaded cached audio for this text and voice."
+          : "Full text ready — play below."
+      );
+      trackEvent("listen_to_text", { reused });
     } catch (err) {
       onError(err.message);
     } finally {
@@ -265,7 +357,7 @@ export default function LanguageSelect({ job, regions, onError, onSuccess }) {
       if (!isEnglishLocale(language)) {
         await translateForLanguage(language, savedJob);
       }
-      onSuccess?.("Text saved. Generate audio when you're ready.");
+      setLocalStatus("Edits saved.");
     } catch (err) {
       onError(err.message);
     } finally {
@@ -314,7 +406,7 @@ export default function LanguageSelect({ job, regions, onError, onSuccess }) {
       const fullUrl = `${window.location.origin}${result.shareUrl}`;
       setShareUrl(fullUrl);
       await navigator.clipboard.writeText(fullUrl);
-      onSuccess?.("Share link copied — expires in 24 hours.");
+      setLocalStatus("Share link copied — expires in 24 hours.");
       trackEvent("share_created");
     } catch (err) {
       onError(err.message);
@@ -327,10 +419,12 @@ export default function LanguageSelect({ job, regions, onError, onSuccess }) {
     loadingPhase === "translate" && !generatingAudio
       ? "Translating text…"
       : loadingPhase === "preview"
-        ? "Preparing voice preview…"
-        : loadingPhase === "saving"
-          ? "Saving your edits…"
-          : null;
+        ? "Loading voice preview…"
+        : loadingPhase === "listen"
+          ? "Preparing audio for your text…"
+          : loadingPhase === "saving"
+            ? "Saving your edits…"
+            : null;
 
   const generateLoadingMessage =
     loadingPhase === "translate" && generatingAudio
@@ -349,6 +443,14 @@ export default function LanguageSelect({ job, regions, onError, onSuccess }) {
   const imageSrc = currentJob.hasImage
     ? `${getJobImageUrl(currentJob.id)}?t=${currentJob.updatedAt ?? ""}`
     : null;
+
+  const exportLinks = {
+    text: getTextDownloadUrl(currentJob.id),
+    audio: `${getAudioUrl(currentJob.id)}?t=${audioKey}`,
+    srt: getSrtDownloadUrl(currentJob.id),
+    epub: getEpubDownloadUrl(currentJob.id),
+    all: getBundleDownloadUrl(currentJob.id),
+  };
 
   return (
     <div className="language-select panel-enter">
@@ -407,24 +509,33 @@ export default function LanguageSelect({ job, regions, onError, onSuccess }) {
         </div>
       )}
 
+      <StatusMessage message={displayStatus} />
+
+      <div className="voice-preview-mini voice-preview-mini--top">
+        <p className="voice-preview-mini__label">{previewLabel}</p>
+        <AudioPlayer
+          key={previewPlayerKey}
+          compact
+          src={previewSrc}
+          label="Voice preview"
+        />
+      </div>
+
       <div className={`text-workspace${imageSrc ? " text-workspace--split" : ""}`}>
         {imageSrc && (
-          <div className="text-workspace__image">
-            <p className="text-workspace__image-label">Source image</p>
-            <img src={imageSrc} alt="Uploaded source for OCR" />
+          <div className="text-workspace__column text-workspace__image">
+            <div className="text-workspace__column-header">
+              <p className="text-workspace__column-label">Source image</p>
+            </div>
+            <div className="text-workspace__column-body text-workspace__image-frame">
+              <img src={imageSrc} alt="Uploaded source for OCR" />
+            </div>
           </div>
         )}
 
-        <div className="text-editor">
-          {showPreview && previewUrl && (
-            <div className="voice-preview-mini">
-              <p className="voice-preview-mini__label">Voice preview</p>
-              <AudioPlayer compact src={previewUrl} label="Voice preview" />
-            </div>
-          )}
-
-          <div className="text-editor__toolbar">
-            <label htmlFor="extracted-text">Extracted text</label>
+        <div className="text-workspace__column text-workspace__text">
+          <div className="text-workspace__column-header">
+            <p className="text-workspace__column-label">Extracted text</p>
             <div className="text-editor__actions">
               {currentJob.ocrWords?.length > 0 && (
                 <button
@@ -457,55 +568,67 @@ export default function LanguageSelect({ job, regions, onError, onSuccess }) {
             </div>
           </div>
 
-          {showConfidence && currentJob.ocrWords?.length > 0 ? (
-            <div className="ocr-confidence-panel">
-              <OcrTextView
-                text={editableText}
-                ocrWords={currentJob.ocrWords}
-                onWordClick={handleWordClick}
-                pronouncingWord={pronouncingWord}
+          <div className="text-workspace__column-body text-workspace__text-body">
+            {showConfidence && currentJob.ocrWords?.length > 0 ? (
+              <div className="ocr-confidence-panel ocr-confidence-panel--fill">
+                <OcrTextView
+                  text={editableText}
+                  ocrWords={currentJob.ocrWords}
+                  onWordClick={handleWordClick}
+                  pronouncingWord={pronouncingWord}
+                />
+                <p className="ocr-confidence-panel__hint">
+                  Underlined words may need review. Tap a word to hear it.
+                </p>
+              </div>
+            ) : (
+              <textarea
+                id="extracted-text"
+                className="text-editor__area text-editor__area--fill"
+                value={editableText}
+                onChange={(e) => {
+                  setEditableText(e.target.value);
+                  setTextDirty(true);
+                  markAudioStale();
+                }}
+                aria-label="Editable extracted text"
               />
-              <p className="ocr-confidence-panel__hint">
-                Underlined words may need review. Tap a word to hear it.
-              </p>
-            </div>
-          ) : (
-            <textarea
-              id="extracted-text"
-              className="text-editor__area"
-              value={editableText}
-              onChange={(e) => {
-                setEditableText(e.target.value);
-                setTextDirty(true);
-                markAudioStale();
-              }}
-              rows={8}
-              aria-label="Editable extracted text"
-            />
-          )}
+            )}
+          </div>
 
           <p className="text-stats" aria-live="polite">
             {stats.words} words · {stats.chars} characters
           </p>
           <p className="text-editor__hint">
-            Fix OCR mistakes, then save edits. Preview the voice or generate full
-            audio when you're ready. <kbd>Ctrl</kbd>+<kbd>Enter</kbd> to generate.
+            Fix OCR mistakes, then save edits. Listen before generating a file.
+            <kbd>Ctrl</kbd>+<kbd>Enter</kbd> to generate.
           </p>
         </div>
       </div>
 
       <div className="generate-audio">
-        <button
-          ref={generateRef}
-          type="button"
-          className="btn btn-primary generate-audio__btn"
-          onClick={handleGenerateAudio}
-          disabled={loading || !voice || !editableText.trim()}
-        >
-          <img src={musicIcon} alt="" aria-hidden="true" />
-          Generate audio
-          <CheckmarkBurst show={showAudioCheck} />
-        </button>
+        <div className="generate-audio__actions">
+          <button
+            type="button"
+            className="btn btn-secondary generate-audio__listen"
+            onClick={handleListenToText}
+            disabled={loading || !voice || !editableText.trim()}
+          >
+            Listen to text
+            <CheckmarkBurst show={showListenCheck} />
+          </button>
+          <button
+            ref={generateRef}
+            type="button"
+            className="btn btn-primary generate-audio__btn"
+            onClick={handleGenerateAudio}
+            disabled={loading || !voice || !editableText.trim()}
+          >
+            <img src={musicIcon} alt="" aria-hidden="true" />
+            Generate audio file
+            <CheckmarkBurst show={showAudioCheck} />
+          </button>
+        </div>
 
         {generatingAudio && generateLoadingMessage && (
           <div className="loading-inline generate-audio__loading" role="status" aria-live="polite">
@@ -514,77 +637,55 @@ export default function LanguageSelect({ job, regions, onError, onSuccess }) {
           </div>
         )}
 
-        {!audioGenerated && !generatingAudio && (
+        {!audioGenerated && !generatingAudio && !showListen && (
           <p className="generate-audio__hint">
-            Creates audio from the full extracted text. Voice preview uses a
-            short sample only.
+            Listen plays your full text in the browser. If you generate with the
+            same text and voice, TexDio reuses that audio — no second synthesis
+            call. The player above uses a bundled sample until you click Preview
+            voice for your selected language and voice.
           </p>
         )}
-      </div>
 
-      {audioGenerated && !generatingAudio && (
-        <div className="audio-player">
-          <AudioPlayer
-            key={audioKey}
-            src={`${getAudioUrl(currentJob.id)}?t=${audioKey}`}
-            label="Generated audio"
-          />
-          <div className="downloads">
-            <a
-              className="download-link"
-              href={getTextDownloadUrl(currentJob.id)}
-              download
-            >
-              <img src={textIcon} alt="" aria-hidden="true" />
-              Download text
-            </a>
-            <a
-              className="download-link"
-              href={`${getAudioUrl(currentJob.id)}?t=${audioKey}`}
-              download="texdio-audio.wav"
-            >
-              <img src={musicIcon} alt="" aria-hidden="true" />
-              Download audio
-            </a>
-            <a
-              className="download-link"
-              href={getSrtDownloadUrl(currentJob.id)}
-              download="texdio-captions.srt"
-            >
-              Download SRT
-            </a>
-            <a
-              className="download-link"
-              href={getEpubDownloadUrl(currentJob.id)}
-              download="texdio-export.epub"
-            >
-              Download EPUB
-            </a>
-            <a
-              className="download-link download-link--primary"
-              href={getBundleDownloadUrl(currentJob.id)}
-              download="texdio-export.zip"
-            >
-              Download all
-            </a>
+        {showListen && listenUrl && !audioGenerated && (
+          <div className="playback-panel playback-panel--listen">
+            <p className="playback-panel__label">
+              Full text playback (not saved)
+              <CheckmarkBurst show={showListenCheck} />
+            </p>
+            <AudioPlayer src={listenUrl} label="Listen to full text" />
           </div>
-          <div className="share-row">
-            <button
-              type="button"
-              className="btn btn-secondary btn--compact"
-              onClick={handleShare}
-              disabled={shareLoading}
-            >
-              {shareLoading ? "Creating link…" : "Copy share link"}
-            </button>
-            {shareUrl && (
-              <span className="share-row__url" title={shareUrl}>
-                Link copied (24h)
-              </span>
-            )}
+        )}
+
+        {audioGenerated && !generatingAudio && (
+          <div className="playback-panel playback-panel--generated">
+            <p className="playback-panel__label">
+              Generated audio file
+              <CheckmarkBurst show={showAudioCheck} />
+            </p>
+            <AudioPlayer
+              key={audioKey}
+              src={`${getAudioUrl(currentJob.id)}?t=${audioKey}`}
+              label="Generated audio"
+            />
+            <ExportDownloads links={exportLinks} />
+            <div className="share-row">
+              <button
+                type="button"
+                className="btn btn-secondary btn--compact"
+                onClick={handleShare}
+                disabled={shareLoading}
+              >
+                {shareLoading ? "Creating link…" : "Copy share link"}
+              </button>
+              {shareUrl && (
+                <span className="share-row__url" title={shareUrl}>
+                  <CheckmarkBurst show /> Link copied (24h)
+                </span>
+              )}
+            </div>
           </div>
-        </div>
-      )}
+        )}
+      </div>
     </div>
   );
 }

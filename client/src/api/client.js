@@ -67,6 +67,25 @@ export function generateSpeech(id, voice, language) {
   });
 }
 
+export async function listenToText(id, voice, language) {
+  const response = await fetch(`${API_BASE}/jobs/${id}/speech/listen`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ voice, language }),
+  });
+
+  if (!response.ok) {
+    const data = await response.json().catch(() => null);
+    throw new Error(
+      data?.error ?? "Something went wrong. Please try again."
+    );
+  }
+
+  const blob = await response.blob();
+  const reused = response.headers.get("X-Speech-Cache") === "reused";
+  return { blob, reused };
+}
+
 export async function previewVoice(id, voice, language) {
   const response = await fetch(`${API_BASE}/jobs/${id}/speech/preview`, {
     method: "POST",
