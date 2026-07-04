@@ -1,9 +1,12 @@
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 import { createJobFromFile, createJobFromUrl } from "../api/client.js";
 import { looksLikeImageUrl } from "../utils/urlValidation.js";
+import { trackEvent } from "../utils/analytics.js";
 import uploadIcon from "../assets/icons/upload.svg";
 import linkIcon from "../assets/icons/link.svg";
 import Skeleton from "./Skeleton.jsx";
+import ProcessingTimeline from "./ProcessingTimeline.jsx";
+import CheckmarkBurst from "./CheckmarkBurst.jsx";
 
 const TIPS = [
   "Use good lighting and a straight angle",
@@ -11,18 +14,69 @@ const TIPS = [
   "Crop to the text area when possible",
 ];
 
+const TIMELINE_PHASES = ["upload", "read", "detect"];
+
 export default function ImageInput({ onJobCreated, onError }) {
   const [tab, setTab] = useState("upload");
   const [url, setUrl] = useState("");
   const [preview, setPreview] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [timelinePhase, setTimelinePhase] = useState("upload");
+  const [showSuccess, setShowSuccess] = useState(false);
   const [dragging, setDragging] = useState(false);
+  const [sampleLoading, setSampleLoading] = useState(false);
   const inputRef = useRef(null);
+  const timelineTimer = useRef(null);
 
   const urlWarning =
     tab === "url" && url.trim() && !looksLikeImageUrl(url.trim())
       ? "This link may not point to an image. Use a direct link ending in .jpg, .png, or similar."
       : null;
+
+  useEffect(() => {
+    return () => {
+      if (timelineTimer.current) clearInterval(timelineTimer.current);
+    };
+  }, []);
+
+  function startTimeline() {
+    setTimelinePhase("upload");
+    let index = 0;
+    timelineTimer.current = setInterval(() => {
+      index = Math.min(index + 1, TIMELINE_PHASES.length - 1);
+      setTimelinePhase(TIMELINE_PHASES[index]);
+      if (index >= TIMELINE_PHASES.length - 1) {
+        clearInterval(timelineTimer.current);
+      }
+    }, 1200);
+  }
+
+  function stopTimeline() {
+    if (timelineTimer.current) clearInterval(timelineTimer.current);
+  }
+
+  async function processJob(createFn) {
+    setLoading(true);
+    setShowSuccess(false);
+    onError(null);
+    startTimeline();
+
+    try {
+      const job = await createFn();
+      stopTimeline();
+      setTimelinePhase("detect");
+      setShowSuccess(true);
+      trackEvent("upload_success", { sourceType: job.sourceType });
+      onJobCreated(job);
+      setTimeout(() => setShowSuccess(false), 2000);
+    } catch (err) {
+      stopTimeline();
+      trackEvent("upload_error", { message: err.message });
+      throw err;
+    } finally {
+      setLoading(false);
+    }
+  }
 
   async function handleFile(file) {
     if (!file?.type.startsWith("image/")) {
@@ -34,17 +88,12 @@ export default function ImageInput({ onJobCreated, onError }) {
     }
 
     setPreview(URL.createObjectURL(file));
-    setLoading(true);
-    onError(null);
 
     try {
-      const job = await createJobFromFile(file);
-      onJobCreated(job);
+      await processJob(() => createJobFromFile(file));
     } catch (err) {
       onError(err.message, { label: "Try another image", action: "reset" });
       setPreview(null);
-    } finally {
-      setLoading(false);
     }
   }
 
@@ -56,17 +105,31 @@ export default function ImageInput({ onJobCreated, onError }) {
     }
 
     setPreview(url.trim());
-    setLoading(true);
-    onError(null);
 
     try {
-      const job = await createJobFromUrl(url.trim());
-      onJobCreated(job);
+      await processJob(() => createJobFromUrl(url.trim()));
     } catch (err) {
       onError(err.message, { label: "Check your link", action: "reset" });
       setPreview(null);
+    }
+  }
+
+  async function handleSampleDemo() {
+    setSampleLoading(true);
+    onError(null);
+
+    try {
+      const response = await fetch("/samples/sample.jpg");
+      const blob = await response.blob();
+      const file = new File([blob], "sample.jpg", { type: "image/jpeg" });
+      setPreview(URL.createObjectURL(blob));
+      setTab("upload");
+      await processJob(() => createJobFromFile(file));
+    } catch (err) {
+      onError(err.message ?? "Couldn't load the sample image.");
+      setPreview(null);
     } finally {
-      setLoading(false);
+      setSampleLoading(false);
     }
   }
 
@@ -79,6 +142,17 @@ export default function ImageInput({ onJobCreated, onError }) {
 
   return (
     <div className="image-input panel-enter">
+      <div className="demo-row">
+        <button
+          type="button"
+          className="btn btn-secondary btn--compact demo-btn"
+          onClick={handleSampleDemo}
+          disabled={loading || sampleLoading}
+        >
+          {sampleLoading ? "Loading sample…" : "Try with sample image"}
+        </button>
+      </div>
+
       <div className="tabs" role="tablist">
         <button
           role="tab"
@@ -178,12 +252,15 @@ export default function ImageInput({ onJobCreated, onError }) {
 
       {loading && (
         <div className="loading-block" role="status" aria-live="polite">
-          <div className="loading">
-            <div className="spinner" aria-hidden="true" />
-            Extracting text from image…
-          </div>
+          <ProcessingTimeline phase={timelinePhase} />
           <Skeleton lines={4} />
         </div>
+      )}
+
+      {showSuccess && !loading && (
+        <p className="success-inline">
+          <CheckmarkBurst show /> Text extracted successfully
+        </p>
       )}
 
       {preview && !loading && tab === "upload" && (

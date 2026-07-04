@@ -95,3 +95,34 @@ export function getTextDownloadUrl(id) {
 export function getBundleDownloadUrl(id) {
   return `${API_BASE}/jobs/${id}/download/all`;
 }
+
+export function getSrtDownloadUrl(id) {
+  return `${API_BASE}/jobs/${id}/srt/download`;
+}
+
+export function getEpubDownloadUrl(id) {
+  return `${API_BASE}/jobs/${id}/epub/download`;
+}
+
+export function getJobImageUrl(id) {
+  return `${API_BASE}/jobs/${id}/image`;
+}
+
+export function createShareLink(id) {
+  return request(`/jobs/${id}/share`, { method: "POST" });
+}
+
+export async function pronounceWord(id, word, voice, language) {
+  const response = await fetch(`${API_BASE}/jobs/${id}/speech/word`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ word, voice, language }),
+  });
+
+  if (!response.ok) {
+    const data = await response.json().catch(() => null);
+    throw new Error(data?.error ?? "Something went wrong. Please try again.");
+  }
+
+  return response.blob();
+}

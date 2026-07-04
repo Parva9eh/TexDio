@@ -1,9 +1,20 @@
 import { useState } from "react";
 import { createJobFromText } from "../api/client.js";
+import { trackEvent } from "../utils/analytics.js";
+import EmptyState from "./EmptyState.jsx";
+
+function countStats(text) {
+  const trimmed = text.trim();
+  return {
+    chars: trimmed.length,
+    words: trimmed ? trimmed.split(/\s+/).length : 0,
+  };
+}
 
 export default function TextEntry({ onJobCreated, onError }) {
   const [pastedText, setPastedText] = useState("");
   const [loading, setLoading] = useState(false);
+  const stats = countStats(pastedText);
 
   async function handlePasteSubmit(e) {
     e.preventDefault();
@@ -17,8 +28,10 @@ export default function TextEntry({ onJobCreated, onError }) {
 
     try {
       const job = await createJobFromText(pastedText.trim());
+      trackEvent("text_entry_success");
       onJobCreated(job);
     } catch (err) {
+      trackEvent("text_entry_error", { message: err.message });
       onError(err.message);
     } finally {
       setLoading(false);
@@ -27,6 +40,8 @@ export default function TextEntry({ onJobCreated, onError }) {
 
   return (
     <div className="text-entry panel-enter">
+      {!pastedText && <EmptyState />}
+
       <form onSubmit={handlePasteSubmit}>
         <label htmlFor="pasted-text" className="text-entry__label">
           Your text
@@ -39,6 +54,9 @@ export default function TextEntry({ onJobCreated, onError }) {
           placeholder="Paste or type the text you want to translate and hear…"
           rows={8}
         />
+        <p className="text-stats" aria-live="polite">
+          {stats.words} words · {stats.chars} characters
+        </p>
         <button
           type="submit"
           className="btn btn-primary text-entry__submit"

@@ -1,19 +1,35 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import {
   translateJob,
   generateSpeech,
   updateJobText,
   previewVoice,
+  pronounceWord,
+  createShareLink,
   getAudioUrl,
   getTextDownloadUrl,
   getBundleDownloadUrl,
+  getSrtDownloadUrl,
+  getEpubDownloadUrl,
+  getJobImageUrl,
 } from "../api/client.js";
+import { trackEvent } from "../utils/analytics.js";
 import textIcon from "../assets/icons/text.svg";
 import musicIcon from "../assets/icons/music-note.svg";
 import AudioPlayer from "./AudioPlayer.jsx";
+import OcrTextView from "./OcrTextView.jsx";
+import CheckmarkBurst from "./CheckmarkBurst.jsx";
 
 function isEnglishLocale(locale) {
   return locale.toLowerCase().startsWith("en");
+}
+
+function countStats(text) {
+  const trimmed = text.trim();
+  return {
+    chars: trimmed.length,
+    words: trimmed ? trimmed.split(/\s+/).length : 0,
+  };
 }
 
 export default function LanguageSelect({ job, regions, onError, onSuccess }) {
@@ -26,23 +42,37 @@ export default function LanguageSelect({ job, regions, onError, onSuccess }) {
   const [generatingAudio, setGeneratingAudio] = useState(false);
   const [audioKey, setAudioKey] = useState(0);
   const [copyLabel, setCopyLabel] = useState("Copy text");
+  const [showCopyCheck, setShowCopyCheck] = useState(false);
+  const [showAudioCheck, setShowAudioCheck] = useState(false);
   const [previewUrl, setPreviewUrl] = useState(null);
   const [showPreview, setShowPreview] = useState(false);
   const [textDirty, setTextDirty] = useState(false);
   const [audioGenerated, setAudioGenerated] = useState(job.audioReady ?? false);
+  const [showConfidence, setShowConfidence] = useState(
+    Boolean(job.ocrWords?.length)
+  );
+  const [pronouncingWord, setPronouncingWord] = useState(null);
+  const [wordAudioUrl, setWordAudioUrl] = useState(null);
+  const [shareUrl, setShareUrl] = useState(null);
+  const [shareLoading, setShareLoading] = useState(false);
+  const generateRef = useRef(null);
+
+  const stats = useMemo(() => countStats(editableText), [editableText]);
 
   useEffect(() => {
     setCurrentJob(job);
     setEditableText(job.text ?? "");
     setTextDirty(false);
     setAudioGenerated(job.audioReady ?? false);
+    setShowConfidence(Boolean(job.ocrWords?.length));
   }, [job]);
 
   useEffect(() => {
     return () => {
       if (previewUrl) URL.revokeObjectURL(previewUrl);
+      if (wordAudioUrl) URL.revokeObjectURL(wordAudioUrl);
     };
-  }, [previewUrl]);
+  }, [previewUrl, wordAudioUrl]);
 
   const languages = useMemo(() => {
     const seen = new Set();
@@ -83,6 +113,67 @@ export default function LanguageSelect({ job, regions, onError, onSuccess }) {
     markAudioStale();
     return updated;
   }
+
+  const handleGenerateAudio = useCallback(async () => {
+    onError(null);
+    setLoading(true);
+    setGeneratingAudio(true);
+    setLoadingPhase("speech");
+    const start = performance.now();
+
+    try {
+      const savedJob = textDirty ? await saveText() : currentJob;
+      let jobForSpeech = savedJob;
+
+      if (!isEnglishLocale(language)) {
+        setLoadingPhase("translate");
+        jobForSpeech = await translateJob(savedJob.id, language);
+        setCurrentJob(jobForSpeech);
+        setEditableText(jobForSpeech.translatedText ?? "");
+      }
+
+      setLoadingPhase("speech");
+      const updated = await generateSpeech(jobForSpeech.id, voice, language);
+      setCurrentJob(updated);
+      setAudioGenerated(true);
+      setAudioKey((k) => k + 1);
+      setShowAudioCheck(true);
+      setTimeout(() => setShowAudioCheck(false), 2000);
+      trackEvent("audio_generated", {
+        durationMs: Math.round(performance.now() - start),
+      });
+      onSuccess?.("Audio generated — play or download below.");
+    } catch (err) {
+      trackEvent("audio_error", { message: err.message });
+      onError(err.message, { label: "Try again", action: "retry-speech" });
+    } finally {
+      setLoading(false);
+      setLoadingPhase(null);
+      setGeneratingAudio(false);
+    }
+  }, [currentJob, editableText, language, onError, onSuccess, textDirty, voice]);
+
+  useEffect(() => {
+    function onKeyDown(e) {
+      if (e.key === "Escape") {
+        onError(null);
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+        if (
+          generateRef.current &&
+          !loading &&
+          voice &&
+          editableText.trim()
+        ) {
+          e.preventDefault();
+          handleGenerateAudio();
+        }
+      }
+    }
+
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [editableText, handleGenerateAudio, loading, onError, voice]);
 
   async function translateForLanguage(targetLang, baseJob = currentJob) {
     if (isEnglishLocale(targetLang)) {
@@ -183,44 +274,52 @@ export default function LanguageSelect({ job, regions, onError, onSuccess }) {
     }
   }
 
-  async function handleGenerateAudio() {
-    onError(null);
-    setLoading(true);
-    setGeneratingAudio(true);
-    setLoadingPhase("speech");
-    try {
-      const savedJob = textDirty ? await saveText() : currentJob;
-      let jobForSpeech = savedJob;
-
-      if (!isEnglishLocale(language)) {
-        setLoadingPhase("translate");
-        jobForSpeech = await translateJob(savedJob.id, language);
-        setCurrentJob(jobForSpeech);
-        setEditableText(jobForSpeech.translatedText ?? "");
-      }
-
-      setLoadingPhase("speech");
-      const updated = await generateSpeech(jobForSpeech.id, voice, language);
-      setCurrentJob(updated);
-      setAudioGenerated(true);
-      setAudioKey((k) => k + 1);
-      onSuccess?.("Audio generated — play or download below.");
-    } catch (err) {
-      onError(err.message, { label: "Try again", action: "retry-speech" });
-    } finally {
-      setLoading(false);
-      setLoadingPhase(null);
-      setGeneratingAudio(false);
-    }
-  }
-
   async function handleCopy() {
     try {
       await navigator.clipboard.writeText(editableText);
       setCopyLabel("Copied!");
-      setTimeout(() => setCopyLabel("Copy text"), 2000);
+      setShowCopyCheck(true);
+      setTimeout(() => {
+        setCopyLabel("Copy text");
+        setShowCopyCheck(false);
+      }, 2000);
     } catch {
       onError("Couldn't copy text. Please select and copy manually.");
+    }
+  }
+
+  async function handleWordClick(word) {
+    if (!voice) return;
+    setPronouncingWord(word);
+    onError(null);
+    try {
+      const blob = await pronounceWord(currentJob.id, word, voice, language);
+      if (wordAudioUrl) URL.revokeObjectURL(wordAudioUrl);
+      const url = URL.createObjectURL(blob);
+      setWordAudioUrl(url);
+      const audio = new Audio(url);
+      audio.onended = () => setPronouncingWord(null);
+      await audio.play();
+    } catch (err) {
+      setPronouncingWord(null);
+      onError(err.message);
+    }
+  }
+
+  async function handleShare() {
+    setShareLoading(true);
+    onError(null);
+    try {
+      const result = await createShareLink(currentJob.id);
+      const fullUrl = `${window.location.origin}${result.shareUrl}`;
+      setShareUrl(fullUrl);
+      await navigator.clipboard.writeText(fullUrl);
+      onSuccess?.("Share link copied — expires in 24 hours.");
+      trackEvent("share_created");
+    } catch (err) {
+      onError(err.message);
+    } finally {
+      setShareLoading(false);
     }
   }
 
@@ -247,6 +346,9 @@ export default function LanguageSelect({ job, regions, onError, onSuccess }) {
       : "Language detection unavailable for this image.";
 
   const showTopLoading = loading && !generatingAudio;
+  const imageSrc = currentJob.hasImage
+    ? `${getJobImageUrl(currentJob.id)}?t=${currentJob.updatedAt ?? ""}`
+    : null;
 
   return (
     <div className="language-select panel-enter">
@@ -305,57 +407,96 @@ export default function LanguageSelect({ job, regions, onError, onSuccess }) {
         </div>
       )}
 
-      <div className="text-editor">
-        {showPreview && previewUrl && (
-          <div className="voice-preview-mini">
-            <p className="voice-preview-mini__label">Voice preview</p>
-            <AudioPlayer compact src={previewUrl} label="Voice preview" />
+      <div className={`text-workspace${imageSrc ? " text-workspace--split" : ""}`}>
+        {imageSrc && (
+          <div className="text-workspace__image">
+            <p className="text-workspace__image-label">Source image</p>
+            <img src={imageSrc} alt="Uploaded source for OCR" />
           </div>
         )}
 
-        <div className="text-editor__toolbar">
-          <label htmlFor="extracted-text">Extracted text</label>
-          <div className="text-editor__actions">
-            <button
-              type="button"
-              className="btn btn-secondary btn--compact"
-              onClick={handleCopy}
-              disabled={!editableText}
-            >
-              {copyLabel}
-            </button>
-            {textDirty && (
+        <div className="text-editor">
+          {showPreview && previewUrl && (
+            <div className="voice-preview-mini">
+              <p className="voice-preview-mini__label">Voice preview</p>
+              <AudioPlayer compact src={previewUrl} label="Voice preview" />
+            </div>
+          )}
+
+          <div className="text-editor__toolbar">
+            <label htmlFor="extracted-text">Extracted text</label>
+            <div className="text-editor__actions">
+              {currentJob.ocrWords?.length > 0 && (
+                <button
+                  type="button"
+                  className={`btn btn-secondary btn--compact${showConfidence ? " active" : ""}`}
+                  onClick={() => setShowConfidence((v) => !v)}
+                >
+                  {showConfidence ? "Hide confidence" : "Show confidence"}
+                </button>
+              )}
               <button
                 type="button"
-                className="btn btn-primary btn--compact"
-                onClick={handleApplyText}
-                disabled={loading}
+                className="btn btn-secondary btn--compact"
+                onClick={handleCopy}
+                disabled={!editableText}
               >
-                Save edits
+                {copyLabel}
+                <CheckmarkBurst show={showCopyCheck} />
               </button>
-            )}
+              {textDirty && (
+                <button
+                  type="button"
+                  className="btn btn-primary btn--compact"
+                  onClick={handleApplyText}
+                  disabled={loading}
+                >
+                  Save edits
+                </button>
+              )}
+            </div>
           </div>
+
+          {showConfidence && currentJob.ocrWords?.length > 0 ? (
+            <div className="ocr-confidence-panel">
+              <OcrTextView
+                text={editableText}
+                ocrWords={currentJob.ocrWords}
+                onWordClick={handleWordClick}
+                pronouncingWord={pronouncingWord}
+              />
+              <p className="ocr-confidence-panel__hint">
+                Underlined words may need review. Tap a word to hear it.
+              </p>
+            </div>
+          ) : (
+            <textarea
+              id="extracted-text"
+              className="text-editor__area"
+              value={editableText}
+              onChange={(e) => {
+                setEditableText(e.target.value);
+                setTextDirty(true);
+                markAudioStale();
+              }}
+              rows={8}
+              aria-label="Editable extracted text"
+            />
+          )}
+
+          <p className="text-stats" aria-live="polite">
+            {stats.words} words · {stats.chars} characters
+          </p>
+          <p className="text-editor__hint">
+            Fix OCR mistakes, then save edits. Preview the voice or generate full
+            audio when you're ready. <kbd>Ctrl</kbd>+<kbd>Enter</kbd> to generate.
+          </p>
         </div>
-        <textarea
-          id="extracted-text"
-          className="text-editor__area"
-          value={editableText}
-          onChange={(e) => {
-            setEditableText(e.target.value);
-            setTextDirty(true);
-            markAudioStale();
-          }}
-          rows={8}
-          aria-label="Editable extracted text"
-        />
-        <p className="text-editor__hint">
-          Fix OCR mistakes, then save edits. Preview the voice or generate full
-          audio when you're ready.
-        </p>
       </div>
 
       <div className="generate-audio">
         <button
+          ref={generateRef}
           type="button"
           className="btn btn-primary generate-audio__btn"
           onClick={handleGenerateAudio}
@@ -363,6 +504,7 @@ export default function LanguageSelect({ job, regions, onError, onSuccess }) {
         >
           <img src={musicIcon} alt="" aria-hidden="true" />
           Generate audio
+          <CheckmarkBurst show={showAudioCheck} />
         </button>
 
         {generatingAudio && generateLoadingMessage && (
@@ -405,12 +547,41 @@ export default function LanguageSelect({ job, regions, onError, onSuccess }) {
               Download audio
             </a>
             <a
+              className="download-link"
+              href={getSrtDownloadUrl(currentJob.id)}
+              download="texdio-captions.srt"
+            >
+              Download SRT
+            </a>
+            <a
+              className="download-link"
+              href={getEpubDownloadUrl(currentJob.id)}
+              download="texdio-export.epub"
+            >
+              Download EPUB
+            </a>
+            <a
               className="download-link download-link--primary"
               href={getBundleDownloadUrl(currentJob.id)}
               download="texdio-export.zip"
             >
               Download all
             </a>
+          </div>
+          <div className="share-row">
+            <button
+              type="button"
+              className="btn btn-secondary btn--compact"
+              onClick={handleShare}
+              disabled={shareLoading}
+            >
+              {shareLoading ? "Creating link…" : "Copy share link"}
+            </button>
+            {shareUrl && (
+              <span className="share-row__url" title={shareUrl}>
+                Link copied (24h)
+              </span>
+            )}
           </div>
         </div>
       )}
