@@ -29,6 +29,7 @@ export async function createJob({ sourceType, sourceValue }) {
     sourceValue,
     status: JobStatus.PENDING,
     text: null,
+    detectedLanguage: null,
     translatedText: null,
     targetLanguage: null,
     voice: null,

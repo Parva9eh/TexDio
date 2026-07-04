@@ -31,29 +31,32 @@ function buildAnalyzeUrl() {
   return `/imageanalysis:analyze?${params}`;
 }
 
-function extractTextFromAnalyzeResult(data) {
+function extractFromAnalyzeResult(data) {
   const content = data?.readResult?.content;
+  let text = "";
+
   if (typeof content === "string" && content.trim()) {
-    return content.trim();
+    text = content.trim();
+  } else {
+    const lines = data?.readResult?.blocks?.flatMap((block) =>
+      (block.lines ?? []).map((line) => line.text)
+    );
+    text = lines?.length ? lines.join("\n").trim() : "";
   }
 
-  const lines = data?.readResult?.blocks?.flatMap((block) =>
-    (block.lines ?? []).map((line) => line.text)
-  );
-
-  if (lines?.length) {
-    return lines.join("\n").trim();
-  }
-
-  return "";
+  return { text, detectedLanguage: data?.readResult?.language ?? null };
 }
 
-function extractTextFromReadV32Result(data) {
-  return (data?.analyzeResult?.readResults ?? [])
+function extractFromReadV32Result(data) {
+  const results = data?.analyzeResult?.readResults ?? [];
+  const text = results
     .flatMap((page) => page.lines ?? [])
     .map((line) => line.text)
     .join("\n")
     .trim();
+  const detectedLanguage = results.find((page) => page.language)?.language ?? null;
+
+  return { text, detectedLanguage };
 }
 
 async function sleep(ms) {
@@ -76,11 +79,11 @@ async function pollReadV32Result(operationLocation, key, maxAttempts = 30) {
     const data = await response.json();
 
     if (data.status === "succeeded") {
-      const text = extractTextFromReadV32Result(data);
+      const { text, detectedLanguage } = extractFromReadV32Result(data);
       if (!text) {
         throw new AppError(PublicMessages.NO_TEXT_IN_IMAGE, 422);
       }
-      return text;
+      return { text, detectedLanguage };
     }
 
     if (data.status === "failed") {
@@ -128,13 +131,13 @@ async function analyzeImageV4({ key, endpoint, init }) {
   }
 
   const data = await response.json();
-  const text = extractTextFromAnalyzeResult(data);
+  const { text, detectedLanguage } = extractFromAnalyzeResult(data);
 
   if (!text) {
     throw new AppError(PublicMessages.NO_TEXT_IN_IMAGE, 422);
   }
 
-  return text;
+  return { text, detectedLanguage };
 }
 
 async function extractText({ key, endpoint, init }) {

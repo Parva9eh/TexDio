@@ -50,3 +50,29 @@ export async function translateText(text, targetLanguage) {
 
   return translated;
 }
+
+export async function detectLanguage(text) {
+  const { key, region } = getTranslatorConfig();
+  const snippet = text.slice(0, 1000);
+
+  const response = await fetch(
+    "https://api.cognitive.microsofttranslator.com/detect?api-version=3.0",
+    {
+      method: "POST",
+      headers: {
+        "Ocp-Apim-Subscription-Key": key,
+        "Ocp-Apim-Subscription-Region": region,
+        "Content-Type": "application/json",
+        "X-ClientTraceId": uuidv4(),
+      },
+      body: JSON.stringify([{ text: snippet }]),
+    }
+  );
+
+  if (!response.ok) {
+    return null;
+  }
+
+  const data = await response.json();
+  return data?.[0]?.language ?? null;
+}

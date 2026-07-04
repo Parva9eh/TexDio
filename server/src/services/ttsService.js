@@ -46,7 +46,7 @@ function buildSsml(text, voice, language) {
 </speak>`;
 }
 
-export async function synthesizeSpeech(text, voice, language, outputPath) {
+export async function synthesizeSpeechBuffer(text, voice, language) {
   const { key, region } = getSpeechConfig();
   const token = await getAccessToken(key, region);
   const ssml = buildSsml(text, voice, language);
@@ -70,6 +70,10 @@ export async function synthesizeSpeech(text, voice, language, outputPath) {
     throw new AppError(mapTtsError(response.status, body), 502);
   }
 
-  const buffer = Buffer.from(await response.arrayBuffer());
+  return Buffer.from(await response.arrayBuffer());
+}
+
+export async function synthesizeSpeech(text, voice, language, outputPath) {
+  const buffer = await synthesizeSpeechBuffer(text, voice, language);
   await fs.writeFile(outputPath, buffer);
 }
