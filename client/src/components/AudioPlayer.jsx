@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 
-const SPEEDS = [0.75, 1, 1.25];
+const SPEEDS = [0.75, 1, 1.25, 2];
 
 function formatTime(seconds) {
   if (!Number.isFinite(seconds)) return "0:00";

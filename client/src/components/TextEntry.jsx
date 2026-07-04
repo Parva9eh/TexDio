@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { createJobFromText } from "../api/client.js";
 import { trackEvent } from "../utils/analytics.js";
-import EmptyState from "./EmptyState.jsx";
 
 function countStats(text) {
   const trimmed = text.trim();
@@ -40,11 +39,9 @@ export default function TextEntry({ onJobCreated, onError }) {
 
   return (
     <div className="text-entry panel-enter">
-      {!pastedText && <EmptyState />}
-
       <form onSubmit={handlePasteSubmit}>
-        <label htmlFor="pasted-text" className="text-entry__label">
-          Your text
+        <label htmlFor="pasted-text" className="sr-only">
+          Paste or type your text
         </label>
         <textarea
           id="pasted-text"

@@ -8,7 +8,7 @@ export default function Hero() {
         alt=""
         className="hero__image"
         loading="eager"
-        fetchPriority="high"
+        fetchpriority="high"
       />
       <div className="hero__overlay">
         <p className="hero__tagline">Turn images into text and audio</p>
