@@ -12,9 +12,7 @@ import ImageInput from "./components/ImageInput.jsx";
 import TextEntry from "./components/TextEntry.jsx";
 import LanguageSelect from "./components/LanguageSelect.jsx";
 import Footer from "./components/Footer.jsx";
-import PrivacyNotice from "./components/PrivacyNotice.jsx";
 import PrivacyModal from "./components/PrivacyModal.jsx";
-import ResumeBanner from "./components/ResumeBanner.jsx";
 import uploadIcon from "./assets/icons/upload.svg";
 import musicIcon from "./assets/icons/music-note.svg";
 
@@ -39,9 +37,9 @@ function getStepContent(step, hasJob) {
 
   if (!hasJob) {
     return {
-      title: "Add your text",
+      title: "Paste or type your text",
       description:
-        "Paste or type your text below. To extract text from a photo, use the Upload Image step.",
+        "Need text from a photo? Switch to the Upload Image step.",
     };
   }
 
@@ -61,7 +59,6 @@ export default function App() {
   const [success, setSuccess] = useState(null);
   const [loadingRegions, setLoadingRegions] = useState(true);
   const [restoringSession, setRestoringSession] = useState(true);
-  const [pendingSession, setPendingSession] = useState(null);
   const [privacyOpen, setPrivacyOpen] = useState(false);
 
   const handleError = useCallback((message, recovery = null) => {
@@ -82,7 +79,6 @@ export default function App() {
     setError(null);
     setErrorRecovery(null);
     setSuccess(null);
-    setPendingSession(null);
     clearSession();
     trackEvent("session_reset");
   }, []);
@@ -101,14 +97,31 @@ export default function App() {
       return;
     }
 
-    setPendingSession(session);
-    setRestoringSession(false);
+    if (session.jobId) {
+      getJob(session.jobId)
+        .then((restoredJob) => {
+          if (restoredJob.status === "ready") {
+            setJob(restoredJob);
+            setStep(session.step ?? 1);
+            trackEvent("session_resumed", { step: session.step });
+          } else {
+            clearSession();
+          }
+        })
+        .catch(() => clearSession())
+        .finally(() => setRestoringSession(false));
+    } else if (session.step === 1) {
+      setStep(1);
+      trackEvent("session_resumed", { step: 1 });
+      setRestoringSession(false);
+    } else {
+      setRestoringSession(false);
+    }
   }, []);
 
   useEffect(() => {
-    if (pendingSession) return;
     saveSession({ jobId: job?.id ?? null, step });
-  }, [job?.id, step, pendingSession]);
+  }, [job?.id, step]);
 
   useEffect(() => {
     function onKeyDown(e) {
@@ -122,36 +135,6 @@ export default function App() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
-  async function handleResumeSession() {
-    if (!pendingSession) return;
-
-    if (pendingSession.jobId) {
-      try {
-        const restoredJob = await getJob(pendingSession.jobId);
-        if (restoredJob.status === "ready") {
-          setJob(restoredJob);
-          setStep(pendingSession.step ?? 1);
-          trackEvent("session_resumed", { step: pendingSession.step });
-        } else {
-          clearSession();
-        }
-      } catch {
-        clearSession();
-      }
-    } else if (pendingSession.step === 1) {
-      setStep(1);
-      trackEvent("session_resumed", { step: 1 });
-    }
-
-    setPendingSession(null);
-  }
-
-  function handleDismissResume() {
-    clearSession();
-    setPendingSession(null);
-    trackEvent("session_dismissed");
-  }
-
   function handleJobCreated(newJob) {
     setJob(newJob);
     if (step === 0) {
@@ -159,8 +142,8 @@ export default function App() {
     }
     handleSuccess(
       step === 0
-        ? "Text extracted! Review it below, then preview a voice or generate audio."
-        : "Text ready! Choose a language and voice below."
+        ? "Text extracted — review and edit below."
+        : "Text ready — choose a language and voice."
     );
   }
 
@@ -203,15 +186,6 @@ export default function App() {
       <FeatureStrip />
 
       <main className="main">
-        {pendingSession && (
-          <ResumeBanner
-            onResume={handleResumeSession}
-            onDismiss={handleDismissResume}
-          />
-        )}
-
-        <PrivacyNotice onLearnMore={() => setPrivacyOpen(true)} />
-
         <div className={`card card-enter card--step-${step}`}>
           <Stepper
             steps={STEPS}
@@ -243,12 +217,11 @@ export default function App() {
                 job={job}
                 regions={regions}
                 onError={handleError}
-                onSuccess={handleSuccess}
+                statusMessage={success}
+                onClearStatus={() => setSuccess(null)}
               />
             )}
           </StepSection>
-
-          <Alert variant="success" message={success} />
 
           <Alert
             variant="error"
