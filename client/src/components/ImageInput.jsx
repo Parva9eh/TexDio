@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect } from "react";
 import { createJobFromFile, createJobFromUrl } from "../api/client.js";
 import { looksLikeImageUrl } from "../utils/urlValidation.js";
+import { isImageFile, isBrowserDisplayable } from "../utils/imageFile.js";
 import { trackEvent } from "../utils/analytics.js";
 import uploadIcon from "../assets/icons/upload.svg";
 import linkIcon from "../assets/icons/link.svg";
@@ -20,6 +21,7 @@ export default function ImageInput({ onJobCreated, onError }) {
   const [tab, setTab] = useState("upload");
   const [url, setUrl] = useState("");
   const [preview, setPreview] = useState(null);
+  const [previewIsBlob, setPreviewIsBlob] = useState(false);
   const [loading, setLoading] = useState(false);
   const [timelinePhase, setTimelinePhase] = useState("upload");
   const [showSuccess, setShowSuccess] = useState(false);
@@ -38,6 +40,26 @@ export default function ImageInput({ onJobCreated, onError }) {
       if (timelineTimer.current) clearInterval(timelineTimer.current);
     };
   }, []);
+
+  useEffect(() => {
+    return () => {
+      if (previewIsBlob && preview) URL.revokeObjectURL(preview);
+    };
+  }, [preview, previewIsBlob]);
+
+  function clearPreview() {
+    if (previewIsBlob && preview) URL.revokeObjectURL(preview);
+    setPreview(null);
+    setPreviewIsBlob(false);
+  }
+
+  function setFilePreview(file) {
+    clearPreview();
+    if (isBrowserDisplayable(file)) {
+      setPreview(URL.createObjectURL(file));
+      setPreviewIsBlob(true);
+    }
+  }
 
   function startTimeline() {
     setTimelinePhase("upload");
@@ -79,21 +101,21 @@ export default function ImageInput({ onJobCreated, onError }) {
   }
 
   async function handleFile(file) {
-    if (!file?.type.startsWith("image/")) {
-      onError("Please choose a JPEG, PNG, or WebP image file.", {
+    if (!isImageFile(file)) {
+      onError("Please choose a JPEG, PNG, WebP, or HEIC image file.", {
         label: "Try again",
         action: "reset",
       });
       return;
     }
 
-    setPreview(URL.createObjectURL(file));
+    setFilePreview(file);
 
     try {
       await processJob(() => createJobFromFile(file));
     } catch (err) {
       onError(err.message, { label: "Try another image", action: "reset" });
-      setPreview(null);
+      clearPreview();
     }
   }
 
@@ -104,13 +126,14 @@ export default function ImageInput({ onJobCreated, onError }) {
       return;
     }
 
+    clearPreview();
     setPreview(url.trim());
 
     try {
       await processJob(() => createJobFromUrl(url.trim()));
     } catch (err) {
       onError(err.message, { label: "Check your link", action: "reset" });
-      setPreview(null);
+      clearPreview();
     }
   }
 
@@ -122,12 +145,12 @@ export default function ImageInput({ onJobCreated, onError }) {
       const response = await fetch("/samples/sample.jpg");
       const blob = await response.blob();
       const file = new File([blob], "sample.jpg", { type: "image/jpeg" });
-      setPreview(URL.createObjectURL(blob));
+      setFilePreview(file);
       setTab("upload");
       await processJob(() => createJobFromFile(file));
     } catch (err) {
       onError(err.message ?? "Couldn't load the sample image.");
-      setPreview(null);
+      clearPreview();
     } finally {
       setSampleLoading(false);
     }
@@ -141,7 +164,7 @@ export default function ImageInput({ onJobCreated, onError }) {
   }
 
   return (
-    <div className="image-input panel-enter">
+    <div className={`image-input panel-enter${loading ? " image-input--processing" : ""}`}>
       <div className="demo-row">
         <button
           type="button"
@@ -193,7 +216,7 @@ export default function ImageInput({ onJobCreated, onError }) {
             <input
               ref={inputRef}
               type="file"
-              accept="image/*"
+              accept="image/*,.heic,.heif"
               onChange={(e) => handleFile(e.target.files[0])}
             />
             <img
@@ -205,7 +228,9 @@ export default function ImageInput({ onJobCreated, onError }) {
             <span className="dropzone-label">
               <strong>Click to browse</strong> or drag and drop an image here
             </span>
-            <span className="dropzone-hint">JPEG, PNG, or WebP up to 10 MB</span>
+            <span className="dropzone-hint">
+              JPEG, PNG, WebP, or HEIC up to 10 MB
+            </span>
           </div>
           <ul className="image-tips">
             {TIPS.map((tip) => (
@@ -217,15 +242,24 @@ export default function ImageInput({ onJobCreated, onError }) {
 
       {tab === "url" && (
         <form className="url-form" onSubmit={handleUrlSubmit}>
-          <div className="url-form__field">
-            <img src={linkIcon} alt="" aria-hidden="true" />
-            <input
-              type="url"
-              placeholder="https://example.com/image.jpg"
-              value={url}
-              onChange={(e) => setUrl(e.target.value)}
-              aria-label="Image URL"
-            />
+          <div className="url-form__row">
+            <div className="url-form__field">
+              <img src={linkIcon} alt="" aria-hidden="true" />
+              <input
+                type="url"
+                placeholder="https://example.com/image.jpg"
+                value={url}
+                onChange={(e) => setUrl(e.target.value)}
+                aria-label="Image URL"
+              />
+            </div>
+            <button
+              type="submit"
+              className="btn btn-primary url-form__submit"
+              disabled={loading}
+            >
+              Submit
+            </button>
           </div>
           {urlWarning && (
             <p className="url-warning" role="status">
@@ -244,9 +278,6 @@ export default function ImageInput({ onJobCreated, onError }) {
               />
             </div>
           )}
-          <button type="submit" className="btn btn-primary" disabled={loading}>
-            Submit
-          </button>
         </form>
       )}
 
@@ -260,6 +291,12 @@ export default function ImageInput({ onJobCreated, onError }) {
       {showSuccess && !loading && (
         <p className="success-inline">
           <CheckmarkBurst show /> Text extracted successfully
+        </p>
+      )}
+
+      {loading && tab === "upload" && !preview && (
+        <p className="preview-processing" role="status">
+          Processing your image…
         </p>
       )}
 
