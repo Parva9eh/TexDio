@@ -18,6 +18,8 @@ import {
   readJobText,
   getJobDir,
   getAudioPath,
+  getSpeechCachePath,
+  clearSpeechCache,
   JobStatus,
 } from "../store/jobStore.js";
 import { extractTextFromImage, extractTextFromUrl } from "../services/ocrService.js";
@@ -25,16 +27,56 @@ import {
   translateText,
   detectLanguage,
 } from "../services/translateService.js";
-import { synthesizeSpeech, synthesizeSpeechBuffer } from "../services/ttsService.js";
+import { synthesizeSpeechBuffer } from "../services/ttsService.js";
 import { VOICE_PREVIEW_TEXT } from "../config/previewText.js";
 import { textToSrt } from "../utils/srt.js";
 import { buildEpubBuffer } from "../utils/epub.js";
+import { buildSpeechCacheKey } from "../utils/speechCache.js";
+import { ensureDisplayableImage } from "../utils/imageDisplay.js";
 
 const router = Router();
 
 async function resolveDetectedLanguage(text, ocrLanguage) {
   if (ocrLanguage) return ocrLanguage;
   return detectLanguage(text);
+}
+
+async function resolveSpeechText(job, language) {
+  let text =
+    job.translatedText ??
+    job.text ??
+    (await readJobText(job.id));
+
+  if (!text?.trim()) {
+    throw new AppError("Please add some text before generating speech.", 400);
+  }
+
+  if (!language.toLowerCase().startsWith("en") && !job.translatedText) {
+    text = await translateText(text, language);
+  }
+
+  return text;
+}
+
+async function getOrCreateSpeechBuffer(job, text, voice, language) {
+  const cacheKey = buildSpeechCacheKey({ text, voice, language });
+  const cachePath = getSpeechCachePath(job.id);
+
+  if (job.speechCacheKey === cacheKey) {
+    try {
+      await fs.access(cachePath);
+      const buffer = await fs.readFile(cachePath);
+      return { buffer, cacheKey, reused: true };
+    } catch {
+      // cache file missing — fall through and regenerate
+    }
+  }
+
+  const buffer = await synthesizeSpeechBuffer(text, voice, language);
+  await fs.writeFile(cachePath, buffer);
+  await updateJob(job.id, { speechCacheKey: cacheKey });
+
+  return { buffer, cacheKey, reused: false };
 }
 
 async function completeOcrJob(jobId, ocrResult, imageFileName = null) {
@@ -74,7 +116,12 @@ router.post(
 
     try {
       const ocrResult = await extractTextFromImage(imagePath);
-      const updated = await completeOcrJob(job.id, ocrResult, file.name);
+      const displayFileName = await ensureDisplayableImage(
+        jobDir,
+        imagePath,
+        file.name
+      );
+      const updated = await completeOcrJob(job.id, ocrResult, displayFileName);
       res.status(201).json(publicJob(updated));
     } catch (err) {
       await updateJob(job.id, {
@@ -164,6 +211,7 @@ router.patch(
     }
 
     await writeJobText(job.id, text.trim());
+    await clearSpeechCache(job.id);
     const updated = await updateJob(job.id, {
       text: text.trim(),
       translatedText: null,
@@ -190,6 +238,7 @@ router.post(
     const sourceText = job.text ?? (await readJobText(job.id));
     const translated = await translateText(sourceText, language);
     await writeJobText(job.id, translated, "translated.txt");
+    await clearSpeechCache(job.id);
 
     const updated = await updateJob(job.id, {
       translatedText: translated,
@@ -215,13 +264,15 @@ router.post(
       throw new AppError(PublicMessages.VOICE_REQUIRED, 400);
     }
 
-    const text =
-      job.translatedText ??
-      job.text ??
-      (await readJobText(job.id));
+    const text = await resolveSpeechText(job, language);
+    const { buffer, reused } = await getOrCreateSpeechBuffer(
+      job,
+      text,
+      voice,
+      language
+    );
 
-    const audioPath = getAudioPath(job.id);
-    await synthesizeSpeech(text, voice, language, audioPath);
+    await fs.writeFile(getAudioPath(job.id), buffer);
 
     const updated = await updateJob(job.id, {
       voice,
@@ -229,7 +280,7 @@ router.post(
       audioReady: true,
     });
 
-    res.json(publicJob(updated));
+    res.json({ ...publicJob(updated), reusedCache: reused });
   })
 );
 
@@ -258,6 +309,35 @@ router.post(
 
     res.setHeader("Content-Type", "audio/wav");
     res.setHeader("Content-Disposition", 'inline; filename="voice-preview.wav"');
+    res.send(buffer);
+  })
+);
+
+router.post(
+  "/:id/speech/listen",
+  asyncHandler(async (req, res) => {
+    const job = getJob(req.params.id);
+    if (!job) throw new AppError(PublicMessages.JOB_NOT_FOUND, 404);
+    if (job.status !== JobStatus.READY) {
+      throw new AppError(PublicMessages.JOB_NOT_READY_SPEECH, 409);
+    }
+
+    const { voice, language } = req.body;
+    if (!voice || !language) {
+      throw new AppError(PublicMessages.VOICE_REQUIRED, 400);
+    }
+
+    const text = await resolveSpeechText(job, language);
+    const { buffer, reused } = await getOrCreateSpeechBuffer(
+      job,
+      text,
+      voice,
+      language
+    );
+
+    res.setHeader("Content-Type", "audio/wav");
+    res.setHeader("Content-Disposition", 'inline; filename="listen.wav"');
+    res.setHeader("X-Speech-Cache", reused ? "reused" : "fresh");
     res.send(buffer);
   })
 );
