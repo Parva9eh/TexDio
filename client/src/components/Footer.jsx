@@ -1,4 +1,4 @@
-export default function Footer() {
+export default function Footer({ onPrivacyClick }) {
   const year = new Date().getFullYear();
 
   return (
@@ -13,6 +13,11 @@ export default function Footer() {
         </p>
         <div className="footer__meta">
           <span>© {year} TexDio</span>
+          {onPrivacyClick && (
+            <button type="button" className="footer__link" onClick={onPrivacyClick}>
+              Privacy
+            </button>
+          )}
           <a
             href="https://github.com/YOUR-USERNAME/TexDio"
             target="_blank"

@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
+const SPEEDS = [0.75, 1, 1.25];
+
 function formatTime(seconds) {
   if (!Number.isFinite(seconds)) return "0:00";
   const mins = Math.floor(seconds / 60);
@@ -12,12 +14,20 @@ export default function AudioPlayer({ src, label = "Generated audio", compact = 
   const [playing, setPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
+  const [speed, setSpeed] = useState(1);
 
   useEffect(() => {
     setPlaying(false);
     setCurrentTime(0);
     setDuration(0);
+    setSpeed(1);
   }, [src]);
+
+  useEffect(() => {
+    if (audioRef.current) {
+      audioRef.current.playbackRate = speed;
+    }
+  }, [speed, src]);
 
   function togglePlay() {
     const audio = audioRef.current;
@@ -83,9 +93,26 @@ export default function AudioPlayer({ src, label = "Generated audio", compact = 
             style={{ width: `${progress}%` }}
           />
         </div>
-        <div className="custom-audio__time">
-          <span>{formatTime(currentTime)}</span>
-          <span>{formatTime(duration)}</span>
+        <div className="custom-audio__meta">
+          <div className="custom-audio__time">
+            <span>{formatTime(currentTime)}</span>
+            <span>{formatTime(duration)}</span>
+          </div>
+          {!compact && (
+            <div className="custom-audio__speeds" role="group" aria-label="Playback speed">
+              {SPEEDS.map((value) => (
+                <button
+                  key={value}
+                  type="button"
+                  className={`custom-audio__speed${speed === value ? " active" : ""}`}
+                  onClick={() => setSpeed(value)}
+                  aria-pressed={speed === value}
+                >
+                  {value}×
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       </div>
     </div>
