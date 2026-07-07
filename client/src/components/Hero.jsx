@@ -14,7 +14,7 @@ export default function Hero() {
         <p className="hero__tagline">Turn images into text and audio</p>
         <p className="hero__desc">
           Upload a photo of printed text — get editable text and natural speech
-          for learning, accessibility, and listening on the go.
+          for accessibility, learning, and listening on the go.
         </p>
       </div>
     </section>

@@ -6,7 +6,7 @@ const STEPS = [
   {
     icon: uploadIcon,
     title: "Add your content",
-    desc: "Upload an image to extract text, or paste text directly to skip OCR.",
+    desc: "Upload an image to extract text, or paste text directly.",
   },
   {
     icon: textIcon,
