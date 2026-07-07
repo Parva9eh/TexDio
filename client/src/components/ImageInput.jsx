@@ -142,9 +142,9 @@ export default function ImageInput({ onJobCreated, onError }) {
     onError(null);
 
     try {
-      const response = await fetch("/samples/sample.jpg");
+      const response = await fetch("/samples/sample.png");
       const blob = await response.blob();
-      const file = new File([blob], "sample.jpg", { type: "image/jpeg" });
+      const file = new File([blob], "sample.png", { type: "image/png" });
       setFilePreview(file);
       setTab("upload");
       await processJob(() => createJobFromFile(file));
@@ -164,7 +164,9 @@ export default function ImageInput({ onJobCreated, onError }) {
   }
 
   return (
-    <div className={`image-input panel-enter${loading ? " image-input--processing" : ""}`}>
+    <div
+      className={`image-input panel-enter${loading ? " image-input--processing" : ""}`}
+    >
       <div className="demo-row">
         <button
           type="button"
