@@ -2,6 +2,8 @@ import fs from "fs/promises";
 import path from "path";
 import { fileURLToPath } from "url";
 import { v4 as uuidv4 } from "uuid";
+import { AppError } from "../middleware/errorHandler.js";
+import { demoConfig } from "../config/demo.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const STORAGE_ROOT = path.resolve(__dirname, "../../storage/jobs");
@@ -22,6 +24,13 @@ async function ensureJobDir(jobId) {
 }
 
 export async function createJob({ sourceType, sourceValue }) {
+  if (demoConfig.enabled && jobs.size >= demoConfig.maxStoredJobs) {
+    throw new AppError(
+      "This demo is at capacity right now. Please try again in a little while.",
+      503
+    );
+  }
+
   const id = uuidv4();
   const job = {
     id,
@@ -108,4 +117,20 @@ export async function clearSpeechCache(id) {
     // cache file may not exist
   }
   return updateJob(id, { speechCacheKey: null });
+}
+
+export async function purgeExpiredJobs(maxAgeHours = demoConfig.jobTtlHours) {
+  const cutoff = Date.now() - maxAgeHours * 60 * 60 * 1000;
+  let removed = 0;
+
+  for (const [id, job] of jobs.entries()) {
+    const updatedAt = Date.parse(job.updatedAt ?? job.createdAt);
+    if (!Number.isFinite(updatedAt) || updatedAt >= cutoff) continue;
+
+    jobs.delete(id);
+    removed += 1;
+    await fs.rm(getJobDir(id), { recursive: true, force: true }).catch(() => {});
+  }
+
+  return removed;
 }

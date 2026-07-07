@@ -6,18 +6,26 @@ import jobsRouter from "./routes/jobs.js";
 import regionsRouter from "./routes/regions.js";
 import shareRouter from "./routes/share.js";
 import { errorHandler } from "./middleware/errorHandler.js";
+import { securityHeaders } from "./middleware/security.js";
+import { createRateLimiter } from "./middleware/rateLimit.js";
+import { demoConfig, getPublicDemoInfo } from "./config/demo.js";
+import { purgeExpiredJobs } from "./store/jobStore.js";
 
 const app = express();
 const PORT = process.env.PORT ?? 8080;
 const CLIENT_URL = process.env.CLIENT_URL ?? "http://localhost:5173";
+const HOUR = 60 * 60 * 1000;
 
+app.set("trust proxy", 1);
+
+app.use(securityHeaders);
 app.use(
   cors({
     origin: CLIENT_URL,
     credentials: true,
   })
 );
-app.use(express.json());
+app.use(express.json({ limit: "256kb" }));
 app.use(
   fileUpload({
     limits: { fileSize: 10 * 1024 * 1024 },
@@ -25,8 +33,20 @@ app.use(
   })
 );
 
+const globalLimiter = createRateLimiter({
+  windowMs: HOUR,
+  max: demoConfig.enabled ? demoConfig.maxRequestsPerHour : 600,
+  scope: "global",
+});
+
+app.use("/api", globalLimiter);
+
 app.get("/api/health", (_req, res) => {
-  res.json({ status: "ok", version: "2.0.0" });
+  res.json({
+    status: "ok",
+    version: "2.0.0",
+    ...getPublicDemoInfo(),
+  });
 });
 
 app.use("/api/jobs", jobsRouter);
@@ -35,6 +55,25 @@ app.use("/api/regions", regionsRouter);
 
 app.use(errorHandler);
 
+const CLEANUP_INTERVAL_MS = 60 * 60 * 1000;
+
+async function runJobCleanup() {
+  try {
+    const removed = await purgeExpiredJobs();
+    if (removed > 0) {
+      console.log(`Purged ${removed} expired job(s).`);
+    }
+  } catch (err) {
+    console.error("Job cleanup failed:", err.message);
+  }
+}
+
+runJobCleanup();
+setInterval(runJobCleanup, CLEANUP_INTERVAL_MS);
+
 app.listen(PORT, () => {
   console.log(`TexDio server running on http://localhost:${PORT}`);
+  if (demoConfig.enabled) {
+    console.log("Demo mode enabled — Azure usage limits are active.");
+  }
 });

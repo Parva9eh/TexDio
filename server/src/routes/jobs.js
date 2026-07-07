@@ -33,8 +33,41 @@ import { textToSrt } from "../utils/srt.js";
 import { buildEpubBuffer } from "../utils/epub.js";
 import { buildSpeechCacheKey } from "../utils/speechCache.js";
 import { ensureDisplayableImage } from "../utils/imageDisplay.js";
+import { createRateLimiter } from "../middleware/rateLimit.js";
+import { demoConfig } from "../config/demo.js";
+import { assertSafeImageUrl } from "../utils/urlSafety.js";
+import { assertTextWithinLimit } from "../utils/textLimits.js";
+import {
+  getCachedVoicePreview,
+  setCachedVoicePreview,
+} from "../utils/previewCache.js";
 
 const router = Router();
+const HOUR = 60 * 60 * 1000;
+
+const ocrLimiter = createRateLimiter({
+  windowMs: HOUR,
+  max: demoConfig.enabled ? demoConfig.maxOcrPerHour : 60,
+  scope: "ocr",
+  message:
+    "Image processing limit reached for this hour. Try the sample image or come back later.",
+});
+
+const ttsLimiter = createRateLimiter({
+  windowMs: HOUR,
+  max: demoConfig.enabled ? demoConfig.maxTtsPerHour : 80,
+  scope: "tts",
+  message:
+    "Audio generation limit reached for this hour. Please try again later.",
+});
+
+const translateLimiter = createRateLimiter({
+  windowMs: HOUR,
+  max: demoConfig.enabled ? demoConfig.maxTranslatePerHour : 100,
+  scope: "translate",
+  message:
+    "Translation limit reached for this hour. Please try again later.",
+});
 
 async function resolveDetectedLanguage(text, ocrLanguage) {
   if (ocrLanguage) return ocrLanguage;
@@ -42,14 +75,10 @@ async function resolveDetectedLanguage(text, ocrLanguage) {
 }
 
 async function resolveSpeechText(job, language) {
-  let text =
-    job.translatedText ??
-    job.text ??
-    (await readJobText(job.id));
-
-  if (!text?.trim()) {
-    throw new AppError("Please add some text before generating speech.", 400);
-  }
+  let text = assertTextWithinLimit(
+    job.translatedText ?? job.text ?? (await readJobText(job.id)),
+    "speech text"
+  );
 
   if (!language.toLowerCase().startsWith("en") && !job.translatedText) {
     text = await translateText(text, language);
@@ -97,6 +126,7 @@ async function completeOcrJob(jobId, ocrResult, imageFileName = null) {
 
 router.post(
   "/",
+  ocrLimiter,
   asyncHandler(async (req, res) => {
     if (!req.files?.file) {
       throw new AppError(PublicMessages.NO_FILE, 400);
@@ -135,14 +165,15 @@ router.post(
 
 router.post(
   "/text",
+  translateLimiter,
   asyncHandler(async (req, res) => {
     const { text } = req.body;
 
-    if (!text || typeof text !== "string" || !text.trim()) {
+    if (typeof text !== "string") {
       throw new AppError("Please enter some text to continue.", 400);
     }
 
-    const trimmed = text.trim();
+    const trimmed = assertTextWithinLimit(text, "text");
     const job = await createJob({
       sourceType: "paste",
       sourceValue: "pasted-text",
@@ -163,18 +194,27 @@ router.post(
 
 router.post(
   "/url",
+  ocrLimiter,
   asyncHandler(async (req, res) => {
+    if (demoConfig.enabled && demoConfig.disableUrlUpload) {
+      throw new AppError(
+        "Image URL upload is disabled in this public demo. Please upload a file instead.",
+        403
+      );
+    }
+
     const { url } = req.body;
 
     if (!url || typeof url !== "string") {
       throw new AppError(PublicMessages.INVALID_URL, 400);
     }
 
-    const job = await createJob({ sourceType: "url", sourceValue: url });
+    const safeUrl = assertSafeImageUrl(url.trim());
+    const job = await createJob({ sourceType: "url", sourceValue: safeUrl });
     await updateJob(job.id, { status: JobStatus.PROCESSING });
 
     try {
-      const ocrResult = await extractTextFromUrl(url);
+      const ocrResult = await extractTextFromUrl(safeUrl);
       const updated = await completeOcrJob(job.id, ocrResult);
       res.status(201).json(publicJob(updated));
     } catch (err) {
@@ -206,14 +246,15 @@ router.patch(
     }
 
     const { text } = req.body;
-    if (typeof text !== "string" || !text.trim()) {
+    if (typeof text !== "string") {
       throw new AppError("Please enter some text before saving.", 400);
     }
 
-    await writeJobText(job.id, text.trim());
+    const trimmed = assertTextWithinLimit(text, "text");
+    await writeJobText(job.id, trimmed);
     await clearSpeechCache(job.id);
     const updated = await updateJob(job.id, {
-      text: text.trim(),
+      text: trimmed,
       translatedText: null,
       targetLanguage: null,
       audioReady: false,
@@ -225,6 +266,7 @@ router.patch(
 
 router.post(
   "/:id/translate",
+  translateLimiter,
   asyncHandler(async (req, res) => {
     const job = getJob(req.params.id);
     if (!job) throw new AppError(PublicMessages.JOB_NOT_FOUND, 404);
@@ -235,7 +277,14 @@ router.post(
     const { language } = req.body;
     if (!language) throw new AppError(PublicMessages.LANGUAGE_REQUIRED, 400);
 
-    const sourceText = job.text ?? (await readJobText(job.id));
+    if (job.translatedText && job.targetLanguage === language) {
+      return res.json(publicJob(job));
+    }
+
+    const sourceText = assertTextWithinLimit(
+      job.text ?? (await readJobText(job.id)),
+      "text"
+    );
     const translated = await translateText(sourceText, language);
     await writeJobText(job.id, translated, "translated.txt");
     await clearSpeechCache(job.id);
@@ -252,6 +301,7 @@ router.post(
 
 router.post(
   "/:id/speech",
+  ttsLimiter,
   asyncHandler(async (req, res) => {
     const job = getJob(req.params.id);
     if (!job) throw new AppError(PublicMessages.JOB_NOT_FOUND, 404);
@@ -286,7 +336,15 @@ router.post(
 
 router.post(
   "/:id/speech/preview",
+  ttsLimiter,
   asyncHandler(async (req, res) => {
+    if (demoConfig.enabled && demoConfig.disableVoicePreviewApi) {
+      throw new AppError(
+        "Live voice preview is disabled in this demo. Use the bundled sample player instead.",
+        403
+      );
+    }
+
     const job = getJob(req.params.id);
     if (!job) throw new AppError(PublicMessages.JOB_NOT_FOUND, 404);
     if (job.status !== JobStatus.READY) {
@@ -298,6 +356,14 @@ router.post(
       throw new AppError(PublicMessages.VOICE_REQUIRED, 400);
     }
 
+    const cached = await getCachedVoicePreview(voice, language);
+    if (cached) {
+      res.setHeader("Content-Type", "audio/wav");
+      res.setHeader("Content-Disposition", 'inline; filename="voice-preview.wav"');
+      res.setHeader("X-Speech-Cache", "reused");
+      return res.send(cached);
+    }
+
     let previewText = VOICE_PREVIEW_TEXT;
     const isEnglish = language.toLowerCase().startsWith("en");
 
@@ -306,6 +372,7 @@ router.post(
     }
 
     const buffer = await synthesizeSpeechBuffer(previewText, voice, language);
+    await setCachedVoicePreview(voice, language, buffer);
 
     res.setHeader("Content-Type", "audio/wav");
     res.setHeader("Content-Disposition", 'inline; filename="voice-preview.wav"');
@@ -315,6 +382,7 @@ router.post(
 
 router.post(
   "/:id/speech/listen",
+  ttsLimiter,
   asyncHandler(async (req, res) => {
     const job = getJob(req.params.id);
     if (!job) throw new AppError(PublicMessages.JOB_NOT_FOUND, 404);
@@ -430,7 +498,15 @@ router.post(
 
 router.post(
   "/:id/speech/word",
+  ttsLimiter,
   asyncHandler(async (req, res) => {
+    if (demoConfig.enabled && demoConfig.disableWordTts) {
+      throw new AppError(
+        "Word pronunciation is disabled in this public demo.",
+        403
+      );
+    }
+
     const job = getJob(req.params.id);
     if (!job) throw new AppError(PublicMessages.JOB_NOT_FOUND, 404);
     if (job.status !== JobStatus.READY) {
@@ -445,7 +521,8 @@ router.post(
       throw new AppError(PublicMessages.VOICE_REQUIRED, 400);
     }
 
-    const buffer = await synthesizeSpeechBuffer(word.trim(), voice, language);
+    const trimmedWord = word.trim().slice(0, 40);
+    const buffer = await synthesizeSpeechBuffer(trimmedWord, voice, language);
 
     res.setHeader("Content-Type", "audio/wav");
     res.setHeader("Content-Disposition", 'inline; filename="word.wav"');
