@@ -20,7 +20,7 @@ This is a clean rewrite of the original TexDio capstone project. This repo is th
 
 ## Setup
 
-See **[SETUP.md](./SETUP.md)** for Azure Portal instructions, **public demo mode**, performance tips, and troubleshooting.
+See **[SETUP.md](./SETUP.md)** for Azure setup, **$0 deploy (Vercel + Render)**, demo mode, and troubleshooting.
 
 ```bash
 # Install dependencies

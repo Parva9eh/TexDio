@@ -1,7 +1,17 @@
-const API_BASE = "/api";
+import { API_BASE } from "../config/api.js";
 
 function buildApiError(response, data) {
   if (data?.error) return data.error;
+
+  if (import.meta.env.PROD) {
+    if (response.status === 404) {
+      return "The TexDio API was not found. Check that VITE_API_URL points to your deployed backend.";
+    }
+    if (response.status >= 500) {
+      return "The TexDio API is unavailable. Verify the backend is running and Azure keys are set.";
+    }
+    return "Something went wrong. Please try again.";
+  }
 
   if (response.status === 404) {
     return "The TexDio API was not found. Start the backend with npm run dev from the project root.";
@@ -20,7 +30,9 @@ async function request(path, options = {}) {
     response = await fetch(`${API_BASE}${path}`, options);
   } catch {
     throw new Error(
-      "Can't reach the TexDio server. Run npm run dev from the project root."
+      import.meta.env.PROD
+        ? "Can't reach the TexDio API. Check VITE_API_URL and that the backend is deployed."
+        : "Can't reach the TexDio server. Run npm run dev from the project root."
     );
   }
 

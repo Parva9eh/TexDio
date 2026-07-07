@@ -1,0 +1,18 @@
+# Render Blueprint — TexDio API (Free tier)
+# https://render.com/docs/blueprint-spec
+services:
+  - type: web
+    name: texdio-api
+    runtime: node
+    rootDir: server
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /api/health
+    plan: free
+    envVars:
+      - key: NODE_VERSION
+        value: "20"
+      - key: DEMO_MODE
+        value: "true"
+      # Set the rest in the Render dashboard (secrets):
+      # CLIENT_URL, AZURE_VISION_*, AZURE_SPEECH_*, AZURE_TRANSLATOR_*

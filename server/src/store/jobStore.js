@@ -6,7 +6,9 @@ import { AppError } from "../middleware/errorHandler.js";
 import { demoConfig } from "../config/demo.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const STORAGE_ROOT = path.resolve(__dirname, "../../storage/jobs");
+const STORAGE_ROOT = process.env.STORAGE_ROOT
+  ? path.resolve(process.env.STORAGE_ROOT)
+  : path.resolve(__dirname, "../../storage/jobs");
 
 const jobs = new Map();
 

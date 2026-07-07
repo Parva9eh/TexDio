@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
 import Header from "./Header.jsx";
 import Footer from "./Footer.jsx";
+import { API_BASE } from "../config/api.js";
 
 async function fetchShare(token) {
-  const response = await fetch(`/api/share/${token}`);
+  const response = await fetch(`${API_BASE}/share/${token}`);
   const data = await response.json().catch(() => null);
   if (!response.ok) {
     throw new Error(data?.error ?? "This share link is invalid or has expired.");

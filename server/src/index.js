@@ -6,6 +6,10 @@ import express from "express";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 loadEnv({ path: path.join(__dirname, "../.env") });
 import cors from "cors";
+import {
+  parseAllowedOrigins,
+  createCorsOriginChecker,
+} from "./utils/corsOrigins.js";
 import fileUpload from "express-fileupload";
 import jobsRouter from "./routes/jobs.js";
 import regionsRouter from "./routes/regions.js";
@@ -18,7 +22,7 @@ import { purgeExpiredJobs } from "./store/jobStore.js";
 
 const app = express();
 const PORT = process.env.PORT ?? 8080;
-const CLIENT_URL = process.env.CLIENT_URL ?? "http://localhost:5173";
+const allowedOrigins = parseAllowedOrigins();
 const HOUR = 60 * 60 * 1000;
 
 app.set("trust proxy", 1);
@@ -26,7 +30,7 @@ app.set("trust proxy", 1);
 app.use(securityHeaders);
 app.use(
   cors({
-    origin: CLIENT_URL,
+    origin: createCorsOriginChecker(allowedOrigins),
     credentials: true,
   })
 );

@@ -231,6 +231,138 @@ For local dev you can also upload your own JPEG/PNG/WebP/HEIC (up to 10 MB) or p
 
 ---
 
+## Step 5 — Deploy for $0 (Vercel + Render Free)
+
+Host the **client** on Vercel and the **API** on Render’s **Free** web service. Azure stays on **F0** (Steps 1–3). Total hosting cost: **$0**.
+
+```
+Browser → your-app.vercel.app           (React static site)
+       → your-api.onrender.com/api     (Express + Azure keys)
+```
+
+### What you get (and tradeoffs)
+
+| Piece | Host | Cost | Caveat |
+| ----- | ---- | ---- | ------ |
+| Frontend | Vercel Hobby | $0 | — |
+| API | Render **Free** | $0 | Spins down after **15 min** idle; wake-up takes ~**1 min** |
+| Azure AI | F0 | $0 in quota | Set a budget alert anyway |
+| Job files on Render | Ephemeral | $0 | Lost on redeploy/spin-down — OK with `DEMO_MODE` + 24h TTL |
+
+Do **not** use Render **Starter** ($7) unless you need always-on. For a hobby portfolio, Free is enough.
+
+---
+
+### 5a — Deploy the API on Render (Free)
+
+1. Push the repo to GitHub.
+2. Sign in at [render.com](https://render.com) → **New** → **Web Service** → connect the repo.  
+   (Optional: **New** → **Blueprint** if you want Render to read `render.yaml` from the repo root.)
+3. Configure:
+
+| Setting | Value |
+| ------- | ----- |
+| **Name** | e.g. `texdio-api` |
+| **Root Directory** | `server` |
+| **Runtime** | Node |
+| **Build Command** | `npm install` |
+| **Start Command** | `npm start` |
+| **Instance type** | **Free** |
+
+4. **Environment** → add variables (use your real Azure values):
+
+```env
+CLIENT_URL=https://YOUR-APP.vercel.app,https://*.vercel.app
+
+AZURE_VISION_ENDPOINT=https://<your-resource>.cognitiveservices.azure.com
+AZURE_VISION_KEY=...
+AZURE_VISION_API_VERSION=2023-10-01
+AZURE_SPEECH_KEY=...
+AZURE_SPEECH_REGION=canadacentral
+AZURE_TRANSLATOR_KEY=...
+AZURE_TRANSLATOR_REGION=global
+
+DEMO_MODE=true
+```
+
+Use a placeholder Vercel URL first if needed; update `CLIENT_URL` after Vercel deploys, then **Manual Deploy** the API again.
+
+5. **Settings** → **Health Check Path** → `/api/health`
+6. Deploy. Copy the public URL, e.g. `https://YOUR-API.onrender.com`
+
+**Verify the API:**
+
+```bash
+curl https://YOUR-API.onrender.com/api/health
+curl -X POST https://YOUR-API.onrender.com/api/jobs \
+  -F "file=@client/public/samples/sample.png"
+```
+
+Expect `demoMode: true` and `201` with extracted text. The first request after idle may be slow while Render wakes the service.
+
+**Avoid surprise charges on Render:** do not add a payment method unless you want overage billing. Free tier services suspend when bandwidth limits are hit instead of charging.
+
+---
+
+### 5b — Deploy the client on Vercel
+
+1. Sign in at [vercel.com](https://vercel.com) → **Add New** → **Project** → import the same GitHub repo.
+2. Configure:
+
+| Setting | Value |
+| ------- | ----- |
+| **Root Directory** | `client` |
+| **Framework Preset** | Vite |
+| **Build Command** | `npm run build` |
+| **Output Directory** | `dist` |
+
+`client/vercel.json` is included (SPA routing for `/share/:token`, security headers).
+
+3. **Environment Variables**:
+
+| Name | Value | Environments |
+| ---- | ----- | ------------ |
+| `VITE_API_URL` | `https://YOUR-API.onrender.com/api` | Production **and** Preview |
+
+Replace with your real Render URL. **No trailing slash.** Redeploy after changing this — Vite bakes it in at build time.
+
+4. Deploy. Open `https://YOUR-APP.vercel.app` → **Try with sample image**.
+
+5. Update Render `CLIENT_URL` with your real Vercel URL if you used a placeholder, then redeploy the API.
+
+---
+
+### 5c — $0 deploy checklist
+
+- [ ] Azure F0 keys on Render (never in git or Vercel)
+- [ ] `DEMO_MODE=true` on Render
+- [ ] `CLIENT_URL` includes your Vercel URL and `https://*.vercel.app` (preview deploys)
+- [ ] `VITE_API_URL` on Vercel ends with `/api`
+- [ ] `/api/health` returns 200 on Render
+- [ ] Sample upload returns 201 on Render
+- [ ] Azure budget alert configured
+- [ ] Expect ~1 min delay on first visit after the API has been idle
+
+---
+
+### 5d — Local production smoke test (optional)
+
+Simulate Vercel + Render routing before deploying:
+
+```bash
+# Terminal 1
+cd server && npm start
+
+# Terminal 2
+cd client
+VITE_API_URL=http://localhost:8080/api npm run build
+VITE_API_URL=http://localhost:8080/api npm run preview
+```
+
+Open http://localhost:5173 and run the sample image flow.
+
+---
+
 ## Performance and optimization
 
 TexDio is designed to minimize Azure API usage and keep the demo responsive.
@@ -290,10 +422,10 @@ Set `DEMO_MODE=true` in `server/.env` when strangers can use your deployment (po
 
 ```env
 DEMO_MODE=true
-CLIENT_URL=https://your-production-domain.com
+CLIENT_URL=https://your-app.vercel.app,https://*.vercel.app
 ```
 
-Restart the server after changing env vars.
+On Render, set these in the dashboard **Environment** tab and redeploy. Locally, restart the server after changing `server/.env`.
 
 ### Default limits (per IP, per hour)
 
@@ -349,14 +481,15 @@ Steer visitors through the lowest-cost path:
 4. **Listen once** — one TTS call
 5. **Generate audio** — reuses listen cache (no duplicate synthesis)
 
-### Production checklist
+### Production checklist (Vercel + Render Free)
 
-- [ ] `DEMO_MODE=true` in `server/.env`
-- [ ] `CLIENT_URL` set to your real frontend origin (no trailing slash)
-- [ ] Server behind HTTPS reverse proxy (nginx, Caddy, Railway, etc.)
+See **Step 5c** for the full list. Minimum:
+
+- [ ] `DEMO_MODE=true` on Render
+- [ ] `CLIENT_URL` on Render matches your Vercel origin(s)
+- [ ] `VITE_API_URL` on Vercel points to `https://<your-api>.onrender.com/api`
 - [ ] Azure budget alert at ~80% of F0 quota
 - [ ] Keys rotated if they were ever committed to git
-- [ ] Run `npm run check:azure` on the deploy host before going live
 
 ---
 
@@ -386,6 +519,18 @@ A healthy setup returns `201` with extracted text.
 ### Only start the client?
 
 `npm run dev --prefix client` is **not** enough — API calls proxy to `:8080` and will fail without the server.
+
+### Production: CORS error in the browser
+
+Render `CLIENT_URL` must include your exact Vercel URL. Add `https://*.vercel.app` for preview deployments. Redeploy the API after changing env vars.
+
+### Production: API 404 or “check VITE_API_URL”
+
+`VITE_API_URL` on Vercel must be your Render URL ending in `/api`. Redeploy **Vercel** after changing it (build-time variable).
+
+### Production: Upload very slow or times out
+
+Render Free spun down after 15 minutes idle. Wait ~1 minute and retry, or hit `/api/health` first to wake the service. This is normal on the free tier.
 
 ---
 
