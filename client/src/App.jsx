@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, lazy, Suspense } from "react";
-import { getRegions, getJob } from "./api/client.js";
+import { getHealth, getRegions, getJob } from "./api/client.js";
 import { saveSession, loadSession, clearSession } from "./utils/session.js";
 import { trackEvent } from "./utils/analytics.js";
 import Header from "./components/Header.jsx";
@@ -60,6 +60,7 @@ export default function App() {
   const [loadingRegions, setLoadingRegions] = useState(true);
   const [restoringSession, setRestoringSession] = useState(true);
   const [privacyOpen, setPrivacyOpen] = useState(false);
+  const [demoLimits, setDemoLimits] = useState(null);
 
   const handleError = useCallback((message, recovery = null) => {
     setError(message);
@@ -84,8 +85,13 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    getRegions()
-      .then(setRegions)
+    Promise.all([getHealth(), getRegions()])
+      .then(([health, regionList]) => {
+        if (health.demoMode) {
+          setDemoLimits(health.limits ?? {});
+        }
+        setRegions(regionList);
+      })
       .catch((err) => handleError(err.message))
       .finally(() => setLoadingRegions(false));
   }, [handleError]);
@@ -183,6 +189,12 @@ export default function App() {
     <div className="app">
       <Header onPrivacyClick={() => setPrivacyOpen(true)} />
       <Hero />
+      {demoLimits && (
+        <p className="demo-banner" role="status">
+          Public demo — use the sample image, keep text short, and generate audio
+          once. Some features are limited to protect free-tier quotas.
+        </p>
+      )}
       <FeatureStrip />
 
       <main className="main">
@@ -200,6 +212,7 @@ export default function App() {
           >
             {step === 0 && (
               <ImageInput
+                demoLimits={demoLimits}
                 onJobCreated={handleJobCreated}
                 onError={handleError}
               />
@@ -207,6 +220,7 @@ export default function App() {
 
             {step === 1 && !job && (
               <TextEntry
+                demoLimits={demoLimits}
                 onJobCreated={handleJobCreated}
                 onError={handleError}
               />
@@ -216,6 +230,7 @@ export default function App() {
               <LanguageSelect
                 job={job}
                 regions={regions}
+                demoLimits={demoLimits}
                 onError={handleError}
                 statusMessage={success}
                 onClearStatus={() => setSuccess(null)}

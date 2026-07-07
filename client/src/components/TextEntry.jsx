@@ -10,7 +10,8 @@ function countStats(text) {
   };
 }
 
-export default function TextEntry({ onJobCreated, onError }) {
+export default function TextEntry({ demoLimits, onJobCreated, onError }) {
+  const maxChars = demoLimits?.maxTextChars ?? null;
   const [pastedText, setPastedText] = useState("");
   const [loading, setLoading] = useState(false);
   const stats = countStats(pastedText);
@@ -19,6 +20,13 @@ export default function TextEntry({ onJobCreated, onError }) {
     e.preventDefault();
     if (!pastedText.trim()) {
       onError("Please paste or type some text to continue.");
+      return;
+    }
+
+    if (maxChars && pastedText.trim().length > maxChars) {
+      onError(
+        `For this demo, text is limited to ${maxChars.toLocaleString()} characters. Try a shorter excerpt.`
+      );
       return;
     }
 
@@ -53,6 +61,7 @@ export default function TextEntry({ onJobCreated, onError }) {
         />
         <p className="text-stats" aria-live="polite">
           {stats.words} words · {stats.chars} characters
+          {maxChars ? ` · ${maxChars.toLocaleString()} max` : ""}
         </p>
         <button
           type="submit"

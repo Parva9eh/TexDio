@@ -17,7 +17,8 @@ const TIPS = [
 
 const TIMELINE_PHASES = ["upload", "read", "detect"];
 
-export default function ImageInput({ onJobCreated, onError }) {
+export default function ImageInput({ demoLimits, onJobCreated, onError }) {
+  const urlUploadEnabled = demoLimits ? demoLimits.urlUpload !== false : true;
   const [tab, setTab] = useState("upload");
   const [url, setUrl] = useState("");
   const [preview, setPreview] = useState(null);
@@ -46,6 +47,10 @@ export default function ImageInput({ onJobCreated, onError }) {
       if (previewIsBlob && preview) URL.revokeObjectURL(preview);
     };
   }, [preview, previewIsBlob]);
+
+  useEffect(() => {
+    if (!urlUploadEnabled && tab === "url") setTab("upload");
+  }, [urlUploadEnabled, tab]);
 
   function clearPreview() {
     if (previewIsBlob && preview) URL.revokeObjectURL(preview);
@@ -188,15 +193,17 @@ export default function ImageInput({ onJobCreated, onError }) {
           <img src={uploadIcon} alt="" aria-hidden="true" />
           Upload
         </button>
-        <button
-          role="tab"
-          className={`tab ${tab === "url" ? "active" : ""}`}
-          onClick={() => setTab("url")}
-          aria-selected={tab === "url"}
-        >
-          <img src={linkIcon} alt="" aria-hidden="true" />
-          Image URL
-        </button>
+        {urlUploadEnabled && (
+          <button
+            role="tab"
+            className={`tab ${tab === "url" ? "active" : ""}`}
+            onClick={() => setTab("url")}
+            aria-selected={tab === "url"}
+          >
+            <img src={linkIcon} alt="" aria-hidden="true" />
+            Image URL
+          </button>
+        )}
       </div>
 
       {tab === "upload" && (

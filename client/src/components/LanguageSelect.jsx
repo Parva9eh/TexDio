@@ -42,10 +42,18 @@ function countStats(text) {
 export default function LanguageSelect({
   job,
   regions,
+  demoLimits,
   onError,
   statusMessage,
   onClearStatus,
 }) {
+  const voicePreviewApiEnabled = demoLimits
+    ? demoLimits.voicePreviewApi !== false
+    : true;
+  const wordPronunciationEnabled = demoLimits
+    ? demoLimits.wordPronunciation !== false
+    : true;
+  const maxTextChars = demoLimits?.maxTextChars ?? null;
   const [language, setLanguage] = useState("en-US");
   const [voice, setVoice] = useState("");
   const [currentJob, setCurrentJob] = useState(job);
@@ -490,14 +498,16 @@ export default function LanguageSelect({
                 </option>
               ))}
             </select>
-            <button
-              type="button"
-              className="btn btn-secondary btn--compact"
-              onClick={handlePreviewVoice}
-              disabled={loading || !voice}
-            >
-              Preview voice
-            </button>
+            {voicePreviewApiEnabled && (
+              <button
+                type="button"
+                className="btn btn-secondary btn--compact"
+                onClick={handlePreviewVoice}
+                disabled={loading || !voice}
+              >
+                Preview voice
+              </button>
+            )}
           </div>
         </div>
       </div>
@@ -574,11 +584,16 @@ export default function LanguageSelect({
                 <OcrTextView
                   text={editableText}
                   ocrWords={currentJob.ocrWords}
-                  onWordClick={handleWordClick}
+                  onWordClick={
+                    wordPronunciationEnabled ? handleWordClick : undefined
+                  }
                   pronouncingWord={pronouncingWord}
                 />
                 <p className="ocr-confidence-panel__hint">
-                  Underlined words may need review. Tap a word to hear it.
+                  Underlined words may need review.
+                  {wordPronunciationEnabled
+                    ? " Tap a word to hear it."
+                    : " Word pronunciation is disabled in this demo."}
                 </p>
               </div>
             ) : (
@@ -598,6 +613,7 @@ export default function LanguageSelect({
 
           <p className="text-stats" aria-live="polite">
             {stats.words} words · {stats.chars} characters
+            {maxTextChars ? ` · ${maxTextChars.toLocaleString()} max` : ""}
           </p>
           <p className="text-editor__hint">
             Fix OCR mistakes, then save edits. Listen before generating a file.
@@ -641,8 +657,10 @@ export default function LanguageSelect({
           <p className="generate-audio__hint">
             Listen plays your full text in the browser. If you generate with the
             same text and voice, TexDio reuses that audio — no second synthesis
-            call. The player above uses a bundled sample until you click Preview
-            voice for your selected language and voice.
+            call.
+            {voicePreviewApiEnabled
+              ? " The player above uses a bundled sample until you click Preview voice for your selected language and voice."
+              : " The player above uses a bundled voice sample in this demo."}
           </p>
         )}
 

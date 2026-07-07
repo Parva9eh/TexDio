@@ -13,6 +13,10 @@ async function request(path, options = {}) {
   return data;
 }
 
+export function getHealth() {
+  return request("/health");
+}
+
 export function getRegions() {
   return request("/regions");
 }
