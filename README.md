@@ -20,7 +20,7 @@ This is a clean rewrite of the original TexDio capstone project. This repo is th
 
 ## Setup
 
-See **[SETUP.md](./SETUP.md)** for step-by-step Azure Portal instructions.
+See **[SETUP.md](./SETUP.md)** for Azure Portal instructions, **public demo mode**, performance tips, and troubleshooting.
 
 ```bash
 # Install dependencies
@@ -74,6 +74,9 @@ texdio-v2/
 | `GET`  | `/api/jobs/:id/audio`         | Stream generated audio              |
 | `GET`  | `/api/jobs/:id/text/download` | Download text file                  |
 | `GET`  | `/api/regions`                | List supported languages and voices |
+| `GET`  | `/api/health`                 | Server status and demo-mode limits  |
+
+For public deployments, set `DEMO_MODE=true` in `server/.env` — see [Public demo mode](./SETUP.md#public-demo-mode) in SETUP.md.
 
 ## License
 

@@ -175,6 +175,9 @@ AZURE_SPEECH_REGION=canadacentral
 
 AZURE_TRANSLATOR_KEY=paste-translator-key-here
 AZURE_TRANSLATOR_REGION=global
+
+# Leave DEMO_MODE=false for local development (see "Public demo mode" below)
+DEMO_MODE=false
 ```
 
 **Important:**
@@ -182,6 +185,7 @@ AZURE_TRANSLATOR_REGION=global
 - No quotes around values
 - No trailing slash on the Vision endpoint
 - `AZURE_SPEECH_REGION` must match the region where you created the Speech resource
+- `server/.env` is loaded from the `server/` folder even if you start Node from the project root
 
 ---
 
@@ -213,12 +217,175 @@ npm run dev
 - App: http://localhost:5173
 - API: http://localhost:8080/api/health
 
+The Vite dev server proxies `/api/*` to port `8080`. **Both** client and server must be running (`npm run dev` starts both).
+
 ### Quick test flow
 
-1. Upload an image with clear printed text (or use the URL tab with a public image link)
+1. Click **Try with sample image** (uses a bundled PNG — one predictable OCR call)
 2. Wait for OCR to finish — you'll advance to step 2 automatically
-3. Select a language and voice — audio should generate
-4. Try **Download text** and **Download audio**
+3. Select a language and voice, then **Listen to text** once
+4. Click **Generate audio file** — TexDio reuses the listen cache when text and voice match (no second TTS call)
+5. Try **Download text** and **Download audio**
+
+For local dev you can also upload your own JPEG/PNG/WebP/HEIC (up to 10 MB) or paste an image URL.
+
+---
+
+## Performance and optimization
+
+TexDio is designed to minimize Azure API usage and keep the demo responsive.
+
+### What costs Azure quota
+
+| User action | Azure service | Notes |
+| ----------- | ------------- | ----- |
+| Image upload / URL | Vision OCR | Highest cost per session |
+| Paste text | Translator (detect language) | One call per paste |
+| Change output language | Translator | One call per language change |
+| Listen to text | Speech TTS | Full-text synthesis |
+| Generate audio | Speech TTS | **Skipped** if same text + voice as listen |
+| Preview voice (API) | Speech TTS (+ maybe translate) | Disabled in demo mode |
+| Word pronunciation | Speech TTS per click | Disabled in demo mode |
+
+### Built-in optimizations
+
+- **Speech cache** — Listen and Generate share audio for the same text, voice, and language. The server sets `X-Speech-Cache: reused` when cache hits.
+- **Translate dedupe** — Re-selecting the same target language returns the cached translation without a new API call.
+- **Bundled voice preview** — The UI ships a local WAV sample (`/samples/voice-preview-en-female.wav`) so visitors can hear a voice without calling Azure.
+- **Bundled sample image** — **Try with sample image** avoids users burning OCR quota on random uploads during demos.
+- **10 MB upload cap** — `express-fileupload` rejects oversized images before they reach Azure.
+- **3,000 character text cap in demo mode** — Keeps TTS and translation costs predictable.
+- **Job TTL and cleanup** — Expired jobs are purged hourly (default 24 h) to bound disk and memory use.
+- **Lazy-loaded sections** — How It Works and Use Cases load after the main workflow.
+- **Client session restore** — Resumes an in-progress job from `localStorage` without re-running OCR.
+
+### Server-side reliability
+
+- **Azure fetch wrapper** — Network failures to Azure return **502** with a clear message instead of a generic **500**.
+- **HEIC handling** — iPhone photos are converted for browser preview when possible; OCR still runs on the original file.
+- **Filename sanitization** — Upload paths are normalized to prevent bad filenames from breaking storage.
+
+---
+
+## Security (production and demo)
+
+These protections are enabled on the server by default:
+
+| Control | Behavior |
+| ------- | -------- |
+| API keys | Only in `server/.env` — never in the client |
+| CORS | Locked to `CLIENT_URL` |
+| Security headers | `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy` |
+| URL upload safety | Blocks `localhost`, private IPs, and `.local` / `.internal` hosts (SSRF) |
+| JSON body limit | 256 KB |
+| Trust proxy | Enabled for correct client IP behind reverse proxies |
+
+---
+
+## Public demo mode
+
+Set `DEMO_MODE=true` in `server/.env` when strangers can use your deployment (portfolio site, hackathon demo, etc.). The client reads limits from `GET /api/health` and adjusts the UI automatically.
+
+### Enable demo mode
+
+```env
+DEMO_MODE=true
+CLIENT_URL=https://your-production-domain.com
+```
+
+Restart the server after changing env vars.
+
+### Default limits (per IP, per hour)
+
+| Variable | Default | Effect |
+| -------- | ------- | ------ |
+| `DEMO_MAX_OCR_PER_HOUR` | 10 | Image uploads and URL OCR |
+| `DEMO_MAX_TTS_PER_HOUR` | 15 | Listen, generate, preview, word TTS |
+| `DEMO_MAX_TRANSLATE_PER_HOUR` | 25 | Paste detect, translate |
+| `DEMO_MAX_REQUESTS_PER_HOUR` | 120 | All `/api` requests combined |
+| `DEMO_MAX_TEXT_CHARS` | 3000 | Max pasted or edited text length |
+| `DEMO_MAX_STORED_JOBS` | 300 | Rejects new jobs when at capacity (503) |
+| `DEMO_JOB_TTL_HOURS` | 24 | Auto-delete old jobs and files |
+
+### Features disabled in demo mode (defaults)
+
+| Variable | Default | What it blocks |
+| -------- | ------- | -------------- |
+| `DEMO_DISABLE_URL_UPLOAD` | `true` | Image URL tab and `/api/jobs/url` |
+| `DEMO_DISABLE_WORD_TTS` | `true` | Tap-to-pronounce on OCR words |
+| `DEMO_DISABLE_VOICE_PREVIEW_API` | `true` | Live **Preview voice** button (bundled sample still works) |
+
+Set any `DEMO_DISABLE_*` variable to `false` if you want that feature in the demo.
+
+### Health endpoint
+
+```bash
+curl http://localhost:8080/api/health
+```
+
+Example response with demo mode on:
+
+```json
+{
+  "status": "ok",
+  "version": "2.0.0",
+  "demoMode": true,
+  "limits": {
+    "maxTextChars": 3000,
+    "urlUpload": false,
+    "wordPronunciation": false,
+    "voicePreviewApi": false
+  }
+}
+```
+
+### Recommended public demo flow
+
+Steer visitors through the lowest-cost path:
+
+1. **Try with sample image** — one OCR call, known text length
+2. **Edit text** if needed — no API cost
+3. **Stay on one language** or translate once — avoid hopping the language dropdown
+4. **Listen once** — one TTS call
+5. **Generate audio** — reuses listen cache (no duplicate synthesis)
+
+### Production checklist
+
+- [ ] `DEMO_MODE=true` in `server/.env`
+- [ ] `CLIENT_URL` set to your real frontend origin (no trailing slash)
+- [ ] Server behind HTTPS reverse proxy (nginx, Caddy, Railway, etc.)
+- [ ] Azure budget alert at ~80% of F0 quota
+- [ ] Keys rotated if they were ever committed to git
+- [ ] Run `npm run check:azure` on the deploy host before going live
+
+---
+
+## Troubleshooting
+
+### Upload fails with 404 or 500 on `/api/jobs`
+
+| Symptom | Likely cause | Fix |
+| ------- | ------------ | --- |
+| 500 on `/api/jobs` | Backend not running | Run `npm run dev` from project root (starts client **and** server) |
+| 500 / generic error | Azure keys missing or wrong | `cp .env.example server/.env`, fill keys, run `npm run check:azure` |
+| 502 with OCR message | Azure Vision unreachable or bad endpoint | Check `AZURE_VISION_ENDPOINT` and key in portal |
+| 404 on `/api/*` | Wrong server or old v1 app on port 8080 | Use TexDio v2; confirm `http://localhost:8080/api/health` returns JSON |
+| 429 | Rate limit hit (demo mode) | Wait an hour or raise `DEMO_MAX_*` limits |
+| 503 | Azure not configured or demo at capacity | Run `check:azure`; purge old jobs or raise `DEMO_MAX_STORED_JOBS` |
+
+### Verify backend directly (bypasses Vite proxy)
+
+```bash
+curl http://localhost:8080/api/health
+curl -X POST http://localhost:8080/api/jobs \
+  -F "file=@client/public/samples/sample.png"
+```
+
+A healthy setup returns `201` with extracted text.
+
+### Only start the client?
+
+`npm run dev --prefix client` is **not** enough — API calls proxy to `:8080` and will fail without the server.
 
 ---
 
