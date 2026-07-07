@@ -264,10 +264,12 @@ export default function App() {
       </main>
 
       <section className="info-section" aria-label="About TexDio">
-        <Suspense fallback={<div className="loading"><div className="spinner" />Loading…</div>}>
-          <HowItWorks />
-          <UseCases />
-        </Suspense>
+        <div className="info-section__inner">
+          <Suspense fallback={<div className="loading"><div className="spinner" />Loading…</div>}>
+            <HowItWorks />
+            <UseCases />
+          </Suspense>
+        </div>
       </section>
 
       <Footer onPrivacyClick={() => setPrivacyOpen(true)} />

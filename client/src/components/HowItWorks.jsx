@@ -30,7 +30,9 @@ export default function HowItWorks() {
         {STEPS.map((step, index) => (
           <li key={step.title} className="how-it-works__item">
             <span className="how-it-works__number">{index + 1}</span>
-            <img src={step.icon} alt="" aria-hidden="true" />
+            <span className="how-it-works__icon" aria-hidden="true">
+              <img src={step.icon} alt="" />
+            </span>
             <h3>{step.title}</h3>
             <p>{step.desc}</p>
           </li>
