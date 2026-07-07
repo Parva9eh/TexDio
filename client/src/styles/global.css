@@ -31,6 +31,9 @@
   --color-nav-bg: #1a237e;
   --color-nav-text: #ffffff;
   --color-nav-shadow: 0 2px 12px rgba(26, 35, 126, 0.08);
+  --color-footer-bg-start: #0d1452;
+  --color-footer-bg-end: #1a237e;
+  --color-footer-accent: #90caf9;
   --color-info-bg: #eef3fa;
   --color-info-icon-bg: #ffffff;
 }
@@ -1262,12 +1265,12 @@ button {
   object-fit: contain;
 }
 
-/* Footer */
+/* Footer — fixed palette in both themes */
 .footer {
   background: linear-gradient(
     180deg,
-    var(--color-primary-dark) 0%,
-    var(--color-primary) 100%
+    var(--color-footer-bg-start) 0%,
+    var(--color-footer-bg-end) 100%
   );
   color: rgba(255, 255, 255, 0.92);
   padding: clamp(1.5rem, 4vw, 2.25rem) var(--page-padding);
@@ -1361,7 +1364,7 @@ button {
 }
 
 .footer .custom-audio__progress {
-  background: var(--color-accent-deep);
+  background: var(--color-footer-accent);
 }
 
 .footer .custom-audio__time {
@@ -1407,10 +1410,6 @@ button {
 .footer__nav-link:hover {
   color: white;
   text-decoration: underline;
-}
-
-[data-theme="dark"] .footer {
-  background: linear-gradient(180deg, #080b14 0%, #12182a 100%);
 }
 
 @media (min-width: 720px) {
