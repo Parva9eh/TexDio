@@ -15,6 +15,10 @@ export async function ensureDisplayableImage(jobDir, uploadedPath, originalName)
   }
 
   const outputPath = path.join(jobDir, DISPLAY_FILENAME);
-  await sharp(uploadedPath).rotate().jpeg({ quality: 88 }).toFile(outputPath);
-  return DISPLAY_FILENAME;
+  try {
+    await sharp(uploadedPath).rotate().jpeg({ quality: 88 }).toFile(outputPath);
+    return DISPLAY_FILENAME;
+  } catch {
+    return path.basename(uploadedPath);
+  }
 }

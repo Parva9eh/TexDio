@@ -1,5 +1,10 @@
-import "dotenv/config";
+import { config as loadEnv } from "dotenv";
+import path from "path";
+import { fileURLToPath } from "url";
 import express from "express";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+loadEnv({ path: path.join(__dirname, "../.env") });
 import cors from "cors";
 import fileUpload from "express-fileupload";
 import jobsRouter from "./routes/jobs.js";

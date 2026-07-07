@@ -1,5 +1,6 @@
 import { v4 as uuidv4 } from "uuid";
 import { AppError } from "../middleware/errorHandler.js";
+import { azureFetch } from "../utils/azureFetch.js";
 import {
   PublicMessages,
   mapServiceConfigError,
@@ -21,7 +22,7 @@ export async function translateText(text, targetLanguage) {
   const { key, region } = getTranslatorConfig();
   const locale = targetLanguage.split("-")[0];
 
-  const response = await fetch(
+  const response = await azureFetch(
     "https://api.cognitive.microsofttranslator.com/translate?api-version=3.0&to=" +
       encodeURIComponent(locale),
     {
@@ -33,7 +34,8 @@ export async function translateText(text, targetLanguage) {
         "X-ClientTraceId": uuidv4(),
       },
       body: JSON.stringify([{ text }]),
-    }
+    },
+    PublicMessages.TRANSLATION_UNAVAILABLE
   );
 
   if (!response.ok) {
@@ -55,7 +57,7 @@ export async function detectLanguage(text) {
   const { key, region } = getTranslatorConfig();
   const snippet = text.slice(0, 1000);
 
-  const response = await fetch(
+  const response = await azureFetch(
     "https://api.cognitive.microsofttranslator.com/detect?api-version=3.0",
     {
       method: "POST",
@@ -66,7 +68,8 @@ export async function detectLanguage(text) {
         "X-ClientTraceId": uuidv4(),
       },
       body: JSON.stringify([{ text: snippet }]),
-    }
+    },
+    PublicMessages.TRANSLATION_UNAVAILABLE
   );
 
   if (!response.ok) {

@@ -1,5 +1,6 @@
 import fs from "fs/promises";
 import { AppError } from "../middleware/errorHandler.js";
+import { azureFetch } from "../utils/azureFetch.js";
 import {
   PublicMessages,
   mapOcrError,
@@ -87,9 +88,13 @@ async function pollReadV32Result(operationLocation, key, maxAttempts = 30) {
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
     await sleep(1000);
 
-    const response = await fetch(operationLocation, {
-      headers: { "Ocp-Apim-Subscription-Key": key },
-    });
+    const response = await azureFetch(
+      operationLocation,
+      {
+        headers: { "Ocp-Apim-Subscription-Key": key },
+      },
+      PublicMessages.OCR_UNAVAILABLE
+    );
 
     if (!response.ok) {
       const body = await response.text();
@@ -115,13 +120,17 @@ async function pollReadV32Result(operationLocation, key, maxAttempts = 30) {
 }
 
 async function startReadV32Analysis({ key, endpoint, init }) {
-  const response = await fetch(`${endpoint}/vision/v3.2/read/analyze`, {
-    ...init,
-    headers: {
-      "Ocp-Apim-Subscription-Key": key,
-      ...init.headers,
+  const response = await azureFetch(
+    `${endpoint}/vision/v3.2/read/analyze`,
+    {
+      ...init,
+      headers: {
+        "Ocp-Apim-Subscription-Key": key,
+        ...init.headers,
+      },
     },
-  });
+    PublicMessages.OCR_UNAVAILABLE
+  );
 
   if (!response.ok) {
     const body = await response.text();
@@ -137,13 +146,17 @@ async function startReadV32Analysis({ key, endpoint, init }) {
 }
 
 async function analyzeImageV4({ key, endpoint, init }) {
-  const response = await fetch(`${endpoint}${buildAnalyzeUrl()}`, {
-    ...init,
-    headers: {
-      "Ocp-Apim-Subscription-Key": key,
-      ...init.headers,
+  const response = await azureFetch(
+    `${endpoint}${buildAnalyzeUrl()}`,
+    {
+      ...init,
+      headers: {
+        "Ocp-Apim-Subscription-Key": key,
+        ...init.headers,
+      },
     },
-  });
+    PublicMessages.OCR_UNAVAILABLE
+  );
 
   if (!response.ok) {
     const body = await response.text();

@@ -85,13 +85,14 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    Promise.all([getHealth(), getRegions()])
-      .then(([health, regionList]) => {
-        if (health.demoMode) {
-          setDemoLimits(health.limits ?? {});
-        }
-        setRegions(regionList);
-      })
+    getHealth().then((health) => {
+      if (health?.demoMode) {
+        setDemoLimits(health.limits ?? {});
+      }
+    });
+
+    getRegions()
+      .then(setRegions)
       .catch((err) => handleError(err.message))
       .finally(() => setLoadingRegions(false));
   }, [handleError]);

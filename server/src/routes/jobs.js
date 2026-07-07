@@ -133,14 +133,25 @@ router.post(
     }
 
     const file = req.files.file;
+    const safeName =
+      path.basename(file.name || "upload.jpg").replace(/[^\w.\-()+ ]/g, "_") ||
+      "upload.jpg";
+
     const job = await createJob({
       sourceType: "upload",
-      sourceValue: file.name,
+      sourceValue: safeName,
     });
 
     const jobDir = getJobDir(job.id);
-    const imagePath = path.join(jobDir, file.name);
-    await file.mv(imagePath);
+    const imagePath = path.join(jobDir, safeName);
+    try {
+      await file.mv(imagePath);
+    } catch {
+      throw new AppError(
+        "We couldn't save that image. Please try again with a different file.",
+        500
+      );
+    }
 
     await updateJob(job.id, { status: JobStatus.PROCESSING });
 
@@ -149,7 +160,7 @@ router.post(
       const displayFileName = await ensureDisplayableImage(
         jobDir,
         imagePath,
-        file.name
+        safeName
       );
       const updated = await completeOcrJob(job.id, ocrResult, displayFileName);
       res.status(201).json(publicJob(updated));

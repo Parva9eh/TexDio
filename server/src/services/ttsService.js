@@ -1,5 +1,6 @@
 import fs from "fs/promises";
 import { AppError } from "../middleware/errorHandler.js";
+import { azureFetch } from "../utils/azureFetch.js";
 import { prepareTextForSpeech } from "../utils/speechText.js";
 import {
   PublicMessages,
@@ -19,12 +20,13 @@ function getSpeechConfig() {
 }
 
 async function getAccessToken(key, region) {
-  const response = await fetch(
+  const response = await azureFetch(
     `https://${region}.api.cognitive.microsoft.com/sts/v1.0/issueToken`,
     {
       method: "POST",
       headers: { "Ocp-Apim-Subscription-Key": key },
-    }
+    },
+    PublicMessages.SPEECH_UNAVAILABLE
   );
 
   if (!response.ok) {
@@ -53,7 +55,7 @@ export async function synthesizeSpeechBuffer(text, voice, language) {
   const normalized = prepareTextForSpeech(text);
   const ssml = buildSsml(normalized, voice, language);
 
-  const response = await fetch(
+  const response = await azureFetch(
     `https://${region}.tts.speech.microsoft.com/cognitiveservices/v1`,
     {
       method: "POST",
@@ -64,7 +66,8 @@ export async function synthesizeSpeechBuffer(text, voice, language) {
         "User-Agent": "TexDio",
       },
       body: ssml,
-    }
+    },
+    PublicMessages.SPEECH_UNAVAILABLE
   );
 
   if (!response.ok) {

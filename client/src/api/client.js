@@ -1,20 +1,48 @@
 const API_BASE = "/api";
 
+function buildApiError(response, data) {
+  if (data?.error) return data.error;
+
+  if (response.status === 404) {
+    return "The TexDio API was not found. Start the backend with npm run dev from the project root.";
+  }
+
+  if (response.status >= 500) {
+    return "The TexDio server is unavailable or misconfigured. Run npm run dev from the project root and check server/.env.";
+  }
+
+  return "Something went wrong. Please try again.";
+}
+
 async function request(path, options = {}) {
-  const response = await fetch(`${API_BASE}${path}`, options);
+  let response;
+  try {
+    response = await fetch(`${API_BASE}${path}`, options);
+  } catch {
+    throw new Error(
+      "Can't reach the TexDio server. Run npm run dev from the project root."
+    );
+  }
+
   const data = await response.json().catch(() => null);
 
   if (!response.ok) {
-    throw new Error(
-      data?.error ?? "Something went wrong. Please try again."
-    );
+    throw new Error(buildApiError(response, data));
   }
 
   return data;
 }
 
-export function getHealth() {
-  return request("/health");
+export async function getHealth() {
+  try {
+    const response = await fetch(`${API_BASE}/health`);
+    if (response.status === 404) return { demoMode: false };
+    const data = await response.json().catch(() => null);
+    if (!response.ok) return { demoMode: false };
+    return data;
+  } catch {
+    return { demoMode: false };
+  }
 }
 
 export function getRegions() {
