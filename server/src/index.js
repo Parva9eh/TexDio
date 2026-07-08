@@ -82,6 +82,7 @@ setInterval(runJobCleanup, CLEANUP_INTERVAL_MS);
 
 app.listen(PORT, () => {
   console.log(`TexDio server running on http://localhost:${PORT}`);
+  console.log(`CORS allowed origins: ${allowedOrigins.join(", ")}`);
   if (demoConfig.enabled) {
     console.log("Demo mode enabled — Azure usage limits are active.");
   }

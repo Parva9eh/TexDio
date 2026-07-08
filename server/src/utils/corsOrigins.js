@@ -1,9 +1,22 @@
+const LOCAL_DEV_ORIGIN = "http://localhost:5173";
+const VERCEL_PREVIEW_PATTERN = "https://*.vercel.app";
+
 export function parseAllowedOrigins(raw = process.env.CLIENT_URL) {
-  const value = raw ?? "http://localhost:5173";
-  return value
+  const value = raw ?? LOCAL_DEV_ORIGIN;
+  const origins = value
     .split(",")
     .map((origin) => origin.trim())
     .filter(Boolean);
+
+  const demoMode =
+    process.env.DEMO_MODE === "1" ||
+    process.env.DEMO_MODE?.toLowerCase() === "true";
+
+  if (demoMode && !origins.includes(VERCEL_PREVIEW_PATTERN)) {
+    origins.push(VERCEL_PREVIEW_PATTERN);
+  }
+
+  return origins;
 }
 
 export function isOriginAllowed(origin, allowedOrigins) {
@@ -25,8 +38,10 @@ export function createCorsOriginChecker(allowedOrigins) {
   return (origin, callback) => {
     if (isOriginAllowed(origin, allowedOrigins)) {
       callback(null, true);
-    } else {
-      callback(new Error(`Origin not allowed by CORS: ${origin}`));
+      return;
     }
+
+    console.warn(`CORS blocked origin: ${origin ?? "(none)"}`);
+    callback(null, false);
   };
 }
