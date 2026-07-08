@@ -1,4 +1,4 @@
-const CACHE = "texdio-shell-v1";
+const CACHE = "texdio-shell-v2";
 const SHELL = ["/", "/index.html", "/manifest.json", "/favicon.svg"];
 
 self.addEventListener("install", (event) => {
@@ -14,17 +14,19 @@ self.addEventListener("activate", (event) => {
 self.addEventListener("fetch", (event) => {
   if (event.request.method !== "GET") return;
   if (event.request.url.includes("/api/")) return;
+  if (event.request.headers.has("range")) return;
 
   event.respondWith(
     caches.match(event.request).then((cached) => {
-      return (
-        cached ||
-        fetch(event.request).then((response) => {
+      if (cached) return cached;
+
+      return fetch(event.request).then((response) => {
+        if (response.ok && response.status === 200 && response.type === "basic") {
           const copy = response.clone();
           caches.open(CACHE).then((cache) => cache.put(event.request, copy));
-          return response;
-        })
-      );
+        }
+        return response;
+      });
     })
   );
 });

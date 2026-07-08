@@ -5,7 +5,7 @@ function buildApiError(response, data) {
 
   if (import.meta.env.PROD) {
     if (response.status === 404) {
-      return "The TexDio API was not found. Check that VITE_API_URL points to your deployed backend.";
+      return "The TexDio API was not found. Set VITE_API_URL to your Render URL including /api (e.g. https://YOUR-API.onrender.com/api), then redeploy Vercel.";
     }
     if (response.status >= 500) {
       return "The TexDio API is unavailable. Verify the backend is running and Azure keys are set.";
