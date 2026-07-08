@@ -27,8 +27,9 @@ See **[SETUP.md](./SETUP.md)** for Azure setup, **$0 deploy (Vercel + Render)**,
 npm run install:all
 
 # Configure environment
-cp .env.example server/.env
+cp server/.env.example server/.env
 # Edit server/.env with your Azure keys (see SETUP.md)
+# For Vercel deploys, also see client/.env.example (VITE_API_URL)
 
 # Verify Azure connectivity
 npm run check:azure
@@ -59,7 +60,8 @@ texdio-v2/
 │   │   ├── store/       # Job state management
 │   │   └── config/      # Static voice/language data
 │   └── storage/jobs/    # Per-job files (gitignored)
-└── .env.example
+├── server/.env.example
+└── client/.env.example
 ```
 
 ## API

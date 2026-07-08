@@ -86,7 +86,7 @@ If you only need a copy of what is already on GitHub:
 git clone https://github.com/YOUR-USERNAME/TexDio.git
 cd TexDio
 npm run install:all
-cp .env.example server/.env
+cp server/.env.example server/.env
 # edit server/.env — then continue from Step 3 below
 ```
 
@@ -157,7 +157,7 @@ Create **three separate resources**, each on pricing tier **Free F0**.
 From the project root:
 
 ```bash
-cp .env.example server/.env
+cp server/.env.example server/.env
 ```
 
 Edit `server/.env` and paste your values:
@@ -186,6 +186,15 @@ DEMO_MODE=false
 - No trailing slash on the Vision endpoint
 - `AZURE_SPEECH_REGION` must match the region where you created the Speech resource
 - `server/.env` is loaded from the `server/` folder even if you start Node from the project root
+
+**Why two env templates?**
+
+| File | Used by | Purpose |
+| ---- | ------- | ------- |
+| `server/.env.example` | Express API (local + Render) | Azure keys, `CLIENT_URL`, `DEMO_MODE` |
+| `client/.env.example` | Vite (Vercel) | `VITE_API_URL` — baked in at build time |
+
+Local dev does not need `client/.env` — Vite proxies `/api` to `localhost:8080`.
 
 ---
 
@@ -500,7 +509,7 @@ See **Step 5c** for the full list. Minimum:
 | Symptom | Likely cause | Fix |
 | ------- | ------------ | --- |
 | 500 on `/api/jobs` | Backend not running | Run `npm run dev` from project root (starts client **and** server) |
-| 500 / generic error | Azure keys missing or wrong | `cp .env.example server/.env`, fill keys, run `npm run check:azure` |
+| 500 / generic error | Azure keys missing or wrong | `cp server/.env.example server/.env`, fill keys, run `npm run check:azure` |
 | 502 with OCR message | Azure Vision unreachable or bad endpoint | Check `AZURE_VISION_ENDPOINT` and key in portal |
 | 404 on `/api/*` | Wrong server or old v1 app on port 8080 | Use TexDio v2; confirm `http://localhost:8080/api/health` returns JSON |
 | 429 | Rate limit hit (demo mode) | Wait an hour or raise `DEMO_MAX_*` limits |
