@@ -1,13 +1,13 @@
 function getDemoMessage(step, hasJob, limits) {
   if (step === 0) {
     if (limits?.urlUpload === false) {
-      return "Public demo — use the sample image to try TexDio. URL uploads are disabled to protect free-tier quotas.";
+      return "Use the sample image to try TexDio. URL uploads are disabled to protect free-tier quotas.";
     }
-    return "Public demo — try the sample image or upload a short photo. Usage is limited to protect free-tier quotas.";
+    return "Try the sample image or upload a short photo. Usage is limited to protect free-tier quotas.";
   }
 
   if (!hasJob && limits?.maxTextChars) {
-    return `Public demo — paste a short excerpt (up to ${limits.maxTextChars.toLocaleString()} characters).`;
+    return `Paste a short excerpt (up to ${limits.maxTextChars.toLocaleString()} characters).`;
   }
 
   const disabled = [];
@@ -15,19 +15,30 @@ function getDemoMessage(step, hasJob, limits) {
   if (limits?.wordPronunciation === false) disabled.push("word pronunciation");
 
   if (disabled.length > 0) {
-    return `Public demo — ${disabled.join(" and ")} are limited. Generate audio once when your text is ready.`;
+    return `${disabled.join(" and ")} are limited. Generate audio once when your text is ready.`;
   }
 
-  return "Public demo — generate audio once when your text is ready. Some features are limited to protect free-tier quotas.";
+  return "Generate audio once when your text is ready. Some features are limited to protect free-tier quotas.";
 }
 
 export default function DemoNotice({ step, hasJob, limits }) {
   if (!limits) return null;
 
   return (
-    <div className="demo-notice" role="status">
-      <span className="demo-notice__label">Demo</span>
-      <p className="demo-notice__text">{getDemoMessage(step, hasJob, limits)}</p>
+    <div className="demo-notice panel-enter" role="status">
+      <div className="demo-notice__icon" aria-hidden="true">
+        <svg viewBox="0 0 20 20" width="16" height="16" fill="currentColor">
+          <path
+            fillRule="evenodd"
+            d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2v-3a1 1 0 00-1-1H9z"
+            clipRule="evenodd"
+          />
+        </svg>
+      </div>
+      <div className="demo-notice__content">
+        <p className="demo-notice__eyebrow">Public demo</p>
+        <p className="demo-notice__text">{getDemoMessage(step, hasJob, limits)}</p>
+      </div>
     </div>
   );
 }
