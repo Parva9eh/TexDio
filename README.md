@@ -1,6 +1,6 @@
 # TexDio
 
-**Turn images of printed text into editable text and natural speech** — built for accessibility, learning, and listening on the go.
+**Turns images of printed text into editable text and natural speech** — built for accessibility, learning, and listening on the go.
 
 <p align="center">
   <a href="https://texdio.vercel.app"><img src="https://img.shields.io/badge/Live_Demo-texdio.vercel.app-1a237e?style=for-the-badge" alt="Live demo"></a>
@@ -11,12 +11,6 @@
   <img src="https://img.shields.io/badge/React-18-61DAFB?style=flat-square&logo=react" alt="React 18">
   <img src="https://img.shields.io/badge/Vite-6-646CFF?style=flat-square&logo=vite" alt="Vite 6">
   <img src="https://img.shields.io/badge/Azure-AI_F0-0078D4?style=flat-square&logo=microsoftazure" alt="Azure AI F0">
-</p>
-
-<p align="center">
-  <a href="https://texdio.vercel.app">Live demo</a> ·
-  <a href="./SETUP.md">Setup guide</a> ·
-  <a href="https://github.com/Parva9eh/TexDio">GitHub</a>
 </p>
 
 <p align="center">
@@ -152,14 +146,8 @@ TexDio/
 TexDio v2 was built with development assistance from **Grok Build** by **SpaceXAI**, using **Visual Studio Code** — architecture, deployment hardening, demo-mode UX, mobile layout, screenshot tooling, and README polish.
 
 <p align="center">
-  <a href="https://code.visualstudio.com/">
     <img src="https://img.shields.io/badge/Visual%20Studio%20Code-007ACC?style=for-the-badge&logo=visualstudiocode&logoColor=white" alt="Visual Studio Code">
-  </a>
   <a href="https://x.ai/grok">
     <img src="https://img.shields.io/badge/Grok-SpaceXAI-000000?style=for-the-badge&logo=xai&logoColor=white" alt="Grok by SpaceXAI">
   </a>
 </p>
-
-## License
-
-[MIT](./LICENSE)

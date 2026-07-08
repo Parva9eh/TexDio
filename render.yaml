@@ -2,7 +2,7 @@
 # https://render.com/docs/blueprint-spec
 services:
   - type: web
-    name: texdio-api
+    name: texdio
     runtime: node
     rootDir: server
     buildCommand: npm install
