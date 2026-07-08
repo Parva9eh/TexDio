@@ -617,7 +617,10 @@ export default function LanguageSelect({
           </p>
           <p className="text-editor__hint">
             Fix OCR mistakes, then save edits. Listen before generating a file.
-            <kbd>Ctrl</kbd>+<kbd>Enter</kbd> to generate.
+            <span className="text-editor__shortcut">
+              {" "}
+              <kbd>Ctrl</kbd>+<kbd>Enter</kbd> to generate.
+            </span>
           </p>
         </div>
       </div>
