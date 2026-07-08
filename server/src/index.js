@@ -15,6 +15,7 @@ import jobsRouter from "./routes/jobs.js";
 import regionsRouter from "./routes/regions.js";
 import shareRouter from "./routes/share.js";
 import { errorHandler } from "./middleware/errorHandler.js";
+import { rewriteLegacyApiPaths } from "./middleware/legacyApiPaths.js";
 import { securityHeaders } from "./middleware/security.js";
 import { createRateLimiter } from "./middleware/rateLimit.js";
 import { demoConfig, getPublicDemoInfo } from "./config/demo.js";
@@ -48,6 +49,7 @@ const globalLimiter = createRateLimiter({
   scope: "global",
 });
 
+app.use(rewriteLegacyApiPaths);
 app.use("/api", globalLimiter);
 
 app.get("/api/health", (_req, res) => {
