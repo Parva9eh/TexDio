@@ -44,7 +44,7 @@ export default function Footer({ onPrivacyClick }) {
             )}
             <a
               className="footer__nav-link"
-              href="https://github.com/YOUR-USERNAME/TexDio"
+              href="https://github.com/Parva9eh/TexDio"
               target="_blank"
               rel="noopener noreferrer"
             >

@@ -55,7 +55,7 @@ export default function PrivacyModal({ open, onClose }) {
           <p>
             Questions? Open an issue on{" "}
             <a
-              href="https://github.com/YOUR-USERNAME/TexDio"
+              href="https://github.com/Parva9eh/TexDio"
               target="_blank"
               rel="noopener noreferrer"
             >
