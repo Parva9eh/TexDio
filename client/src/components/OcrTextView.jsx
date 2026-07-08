@@ -10,6 +10,7 @@ export default function OcrTextView({
   text,
   ocrWords = [],
   onWordClick,
+  wordPronunciationInactive = false,
   pronouncingWord,
 }) {
   const segments = useMemo(() => {
@@ -61,9 +62,18 @@ export default function OcrTextView({
           <button
             key={`${segment.text}-${index}`}
             type="button"
-            className={`ocr-word${segment.lowConfidence ? " ocr-word--low" : ""}${isActive ? " ocr-word--active" : ""}`}
-            onClick={() => onWordClick(segment.word)}
-            title="Tap to hear pronunciation"
+            className={`ocr-word${segment.lowConfidence ? " ocr-word--low" : ""}${isActive ? " ocr-word--active" : ""}${wordPronunciationInactive ? " ocr-word--inactive" : ""}`}
+            onClick={
+              wordPronunciationInactive
+                ? undefined
+                : () => onWordClick(segment.word)
+            }
+            disabled={wordPronunciationInactive}
+            title={
+              wordPronunciationInactive
+                ? "Word pronunciation is inactive in the public demo"
+                : "Tap to hear pronunciation"
+            }
           >
             {segment.text}
           </button>

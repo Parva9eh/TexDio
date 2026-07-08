@@ -7,3 +7,6 @@ server/.env
 server/storage/jobs/
 *.log
 .DS_Store
+
+# Local dev tools (not committed)
+local/

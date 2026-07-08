@@ -301,7 +301,7 @@ export default function LanguageSelect({
   }
 
   async function handlePreviewVoice() {
-    if (!voice) return;
+    if (!voicePreviewApiEnabled || !voice) return;
     onError(null);
     setLoading(true);
     setLoadingPhase("preview");
@@ -389,7 +389,7 @@ export default function LanguageSelect({
   }
 
   async function handleWordClick(word) {
-    if (!voice) return;
+    if (!wordPronunciationEnabled || !voice) return;
     setPronouncingWord(word);
     onError(null);
     try {
@@ -498,16 +498,19 @@ export default function LanguageSelect({
                 </option>
               ))}
             </select>
-            {voicePreviewApiEnabled && (
-              <button
-                type="button"
-                className="btn btn-secondary btn--compact"
-                onClick={handlePreviewVoice}
-                disabled={loading || !voice}
-              >
-                Preview voice
-              </button>
-            )}
+            <button
+              type="button"
+              className="btn btn-secondary btn--compact"
+              onClick={handlePreviewVoice}
+              disabled={loading || !voice || !voicePreviewApiEnabled}
+              title={
+                !voicePreviewApiEnabled
+                  ? "Live voice preview is inactive in the public demo"
+                  : undefined
+              }
+            >
+              Preview voice
+            </button>
           </div>
         </div>
       </div>
@@ -584,16 +587,15 @@ export default function LanguageSelect({
                 <OcrTextView
                   text={editableText}
                   ocrWords={currentJob.ocrWords}
-                  onWordClick={
-                    wordPronunciationEnabled ? handleWordClick : undefined
-                  }
+                  onWordClick={handleWordClick}
+                  wordPronunciationInactive={!wordPronunciationEnabled}
                   pronouncingWord={pronouncingWord}
                 />
                 <p className="ocr-confidence-panel__hint">
                   Underlined words may need review.
                   {wordPronunciationEnabled
                     ? " Tap a word to hear it."
-                    : " Word pronunciation is disabled in this demo."}
+                    : " Word tap is inactive in this demo."}
                 </p>
               </div>
             ) : (
@@ -663,7 +665,7 @@ export default function LanguageSelect({
             call.
             {voicePreviewApiEnabled
               ? " The player above uses a bundled sample until you click Preview voice for your selected language and voice."
-              : " The player above uses a bundled voice sample in this demo."}
+              : " The player above uses a bundled sample — Preview voice is inactive in this demo."}
           </p>
         )}
 

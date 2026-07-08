@@ -1,7 +1,7 @@
 function getDemoMessage(step, hasJob, limits) {
   if (step === 0) {
     if (limits?.urlUpload === false) {
-      return "Use the sample image to try TexDio. URL uploads are disabled to protect free-tier quotas.";
+      return "Use the sample image or file upload. The Image URL tab is visible but inactive in this demo.";
     }
     return "Try the sample image or upload a short photo. Usage is limited to protect free-tier quotas.";
   }
@@ -15,7 +15,7 @@ function getDemoMessage(step, hasJob, limits) {
   if (limits?.wordPronunciation === false) disabled.push("word pronunciation");
 
   if (disabled.length > 0) {
-    return `${disabled.join(" and ")} are limited. Generate audio once when your text is ready.`;
+    return `${disabled.join(" and ")} stay visible but inactive in this demo. Generate audio once when your text is ready.`;
   }
 
   return "Generate audio once when your text is ready. Some features are limited to protect free-tier quotas.";

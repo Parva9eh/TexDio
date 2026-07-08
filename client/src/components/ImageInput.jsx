@@ -18,7 +18,7 @@ const TIPS = [
 const TIMELINE_PHASES = ["upload", "read", "detect"];
 
 export default function ImageInput({ demoLimits, onJobCreated, onError }) {
-  const urlUploadEnabled = demoLimits ? demoLimits.urlUpload !== false : true;
+  const urlUploadLocked = demoLimits?.urlUpload === false;
   const [tab, setTab] = useState("upload");
   const [url, setUrl] = useState("");
   const [preview, setPreview] = useState(null);
@@ -47,10 +47,6 @@ export default function ImageInput({ demoLimits, onJobCreated, onError }) {
       if (previewIsBlob && preview) URL.revokeObjectURL(preview);
     };
   }, [preview, previewIsBlob]);
-
-  useEffect(() => {
-    if (!urlUploadEnabled && tab === "url") setTab("upload");
-  }, [urlUploadEnabled, tab]);
 
   function clearPreview() {
     if (previewIsBlob && preview) URL.revokeObjectURL(preview);
@@ -126,6 +122,7 @@ export default function ImageInput({ demoLimits, onJobCreated, onError }) {
 
   async function handleUrlSubmit(e) {
     e.preventDefault();
+    if (urlUploadLocked) return;
     if (!url.trim()) {
       onError("Please enter a valid image link.");
       return;
@@ -193,17 +190,22 @@ export default function ImageInput({ demoLimits, onJobCreated, onError }) {
           <img src={uploadIcon} alt="" aria-hidden="true" />
           Upload
         </button>
-        {urlUploadEnabled && (
-          <button
-            role="tab"
-            className={`tab ${tab === "url" ? "active" : ""}`}
-            onClick={() => setTab("url")}
-            aria-selected={tab === "url"}
-          >
-            <img src={linkIcon} alt="" aria-hidden="true" />
-            Image URL
-          </button>
-        )}
+        <button
+          role="tab"
+          type="button"
+          className={`tab ${tab === "url" ? "active" : ""}${urlUploadLocked ? " tab--inactive" : ""}`}
+          onClick={() => setTab("url")}
+          aria-selected={tab === "url"}
+          aria-disabled={urlUploadLocked || undefined}
+          title={
+            urlUploadLocked
+              ? "Image URL upload is inactive in the public demo"
+              : undefined
+          }
+        >
+          <img src={linkIcon} alt="" aria-hidden="true" />
+          Image URL
+        </button>
       </div>
 
       {tab === "upload" && (
@@ -250,7 +252,16 @@ export default function ImageInput({ demoLimits, onJobCreated, onError }) {
       )}
 
       {tab === "url" && (
-        <form className="url-form" onSubmit={handleUrlSubmit}>
+        <form
+          className={`url-form${urlUploadLocked ? " url-form--inactive" : ""}`}
+          onSubmit={handleUrlSubmit}
+        >
+          {urlUploadLocked && (
+            <p className="url-form__inactive-notice" role="status">
+              Image URL upload is inactive in the public demo. Use file upload or
+              the sample image instead.
+            </p>
+          )}
           <div className="url-form__row">
             <div className="url-form__field">
               <img src={linkIcon} alt="" aria-hidden="true" />
@@ -260,12 +271,13 @@ export default function ImageInput({ demoLimits, onJobCreated, onError }) {
                 value={url}
                 onChange={(e) => setUrl(e.target.value)}
                 aria-label="Image URL"
+                disabled={urlUploadLocked || loading}
               />
             </div>
             <button
               type="submit"
               className="btn btn-primary url-form__submit"
-              disabled={loading}
+              disabled={urlUploadLocked || loading}
             >
               Submit
             </button>
