@@ -41,6 +41,15 @@ npm run dev
 - Client: http://localhost:5173
 - Server: http://localhost:8080
 
+## Deployment (production)
+
+| Service | URL placeholder |
+| ------- | ---------------- |
+| Client (Vercel) | `https://YOUR-APP.vercel.app` |
+| API (Render) | `https://YOUR-API.onrender.com/api` |
+
+Set `VITE_API_URL` on Vercel and `CLIENT_URL` on Render to your real URLs. See **[SETUP.md](./SETUP.md)** Step 5 for the full deploy guide.
+
 ## Usage
 
 1. Upload an image or paste an image URL

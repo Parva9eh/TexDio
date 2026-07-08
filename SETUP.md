@@ -245,8 +245,8 @@ For local dev you can also upload your own JPEG/PNG/WebP/HEIC (up to 10 MB) or p
 Host the **client** on Vercel and the **API** on Render’s **Free** web service. Azure stays on **F0** (Steps 1–3). Total hosting cost: **$0**.
 
 ```
-Browser → your-app.vercel.app           (React static site)
-       → your-api.onrender.com/api     (Express + Azure keys)
+Browser → YOUR-APP.vercel.app           (React static site)
+       → YOUR-API.onrender.com/api     (Express + Azure keys)
 ```
 
 ### What you get (and tradeoffs)
@@ -431,7 +431,7 @@ Set `DEMO_MODE=true` in `server/.env` when strangers can use your deployment (po
 
 ```env
 DEMO_MODE=true
-CLIENT_URL=https://your-app.vercel.app,https://*.vercel.app
+CLIENT_URL=https://YOUR-APP.vercel.app,https://*.vercel.app
 ```
 
 On Render, set these in the dashboard **Environment** tab and redeploy. Locally, restart the server after changing `server/.env`.
