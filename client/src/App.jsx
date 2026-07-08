@@ -8,6 +8,7 @@ import FeatureStrip from "./components/FeatureStrip.jsx";
 import Stepper from "./components/Stepper.jsx";
 import StepSection from "./components/StepSection.jsx";
 import Alert from "./components/Alert.jsx";
+import DemoNotice from "./components/DemoNotice.jsx";
 import ImageInput from "./components/ImageInput.jsx";
 import TextEntry from "./components/TextEntry.jsx";
 import LanguageSelect from "./components/LanguageSelect.jsx";
@@ -190,12 +191,6 @@ export default function App() {
     <div className="app">
       <Header onPrivacyClick={() => setPrivacyOpen(true)} />
       <Hero />
-      {demoLimits && (
-        <p className="demo-banner" role="status">
-          Public demo — use the sample image, keep text short, and generate audio
-          once. Some features are limited to protect free-tier quotas.
-        </p>
-      )}
       <FeatureStrip />
 
       <main className="main">
@@ -205,6 +200,8 @@ export default function App() {
             currentStep={step}
             onStepClick={handleStepClick}
           />
+
+          <DemoNotice step={step} hasJob={Boolean(job)} limits={demoLimits} />
 
           <StepSection
             title={stepInfo.title}
