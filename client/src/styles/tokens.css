@@ -1,0 +1,65 @@
+:root {
+  --color-primary: #1a237e;
+  --color-primary-light: #3949ab;
+  --color-primary-dark: #0d1452;
+  --color-accent: #bbdefb;
+  --color-accent-deep: #90caf9;
+  --color-bg: #e3f2fd;
+  --color-surface: #ffffff;
+  --color-text: #1a237e;
+  --color-text-muted: #5c6bc0;
+  --color-border: #c5cae9;
+  --color-error: #c62828;
+  --color-success: #2e7d32;
+  --color-action: var(--color-primary);
+  --color-action-hover: var(--color-primary-light);
+  --color-on-action: #ffffff;
+  --color-hint-bg: #e8f5e9;
+  --color-hint-border: #c8e6c9;
+  --color-step-pending-bg: var(--color-bg);
+  --color-step-done-bg: #e8f5e9;
+  --color-warning-text: #e65100;
+  --color-warning-bg: #fff3e0;
+  --color-warning-border: #ffcc80;
+  --color-error-bg: #ffebee;
+  --color-error-border: #ffcdd2;
+  --radius: 14px;
+  --shadow: 0 8px 32px rgba(26, 35, 126, 0.12);
+  --shadow-sm: 0 2px 12px rgba(26, 35, 126, 0.08);
+  --page-padding: clamp(1rem, 4vw, 1.75rem);
+  --content-max: 720px;
+  --color-nav-bg: #1a237e;
+  --color-nav-text: #ffffff;
+  --color-nav-shadow: 0 2px 12px rgba(26, 35, 126, 0.08);
+  --color-footer-bg-start: #0d1452;
+  --color-footer-bg-end: #1a237e;
+  --color-footer-accent: #90caf9;
+  --color-info-bg: #eef3fa;
+  --color-info-icon-bg: #ffffff;
+  --color-demo-bg: #eef3fa;
+  --color-demo-border: #c5cae9;
+  --color-demo-accent: #3949ab;
+  --color-demo-icon-bg: #ffffff;
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-display: "Newsreader", Georgia, "Times New Roman", serif;
+  --text-xs: 0.75rem;
+  --text-sm: 0.875rem;
+  --text-md: 0.9375rem;
+  --text-lg: 1.0625rem;
+  --text-xl: 1.2rem;
+  --text-2xl: clamp(1.35rem, 4vw, 1.75rem);
+  --leading-tight: 1.3;
+  --leading-snug: 1.45;
+  --leading-normal: 1.55;
+  --leading-relaxed: 1.68;
+  --tracking-tight: -0.025em;
+  --tracking-normal: 0;
+  --tracking-wide: 0.015em;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
