@@ -5,6 +5,7 @@ const BLOCKED_HOSTS = new Set([
   "127.0.0.1",
   "0.0.0.0",
   "::1",
+  "[::1]",
 ]);
 
 function isPrivateIpv4(host) {
@@ -17,6 +18,14 @@ function isPrivateIpv4(host) {
   if (a === 169 && b === 254) return true;
   if (a === 172 && b >= 16 && b <= 31) return true;
   if (a === 192 && b === 168) return true;
+  return false;
+}
+
+function isPrivateIpv6(host) {
+  const h = host.replace(/^\[|\]$/g, "").toLowerCase();
+  if (h === "::1") return true;
+  if (h.startsWith("fc") || h.startsWith("fd")) return true; // ULA
+  if (h.startsWith("fe80")) return true; // link-local
   return false;
 }
 
@@ -33,7 +42,11 @@ export function assertSafeImageUrl(url) {
   }
 
   const host = parsed.hostname.toLowerCase();
-  if (BLOCKED_HOSTS.has(host) || isPrivateIpv4(host)) {
+  if (
+    BLOCKED_HOSTS.has(host) ||
+    isPrivateIpv4(host) ||
+    isPrivateIpv6(host)
+  ) {
     throw new AppError("That image link is not allowed.", 400);
   }
 

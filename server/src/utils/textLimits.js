@@ -1,15 +1,26 @@
 import { AppError } from "../middleware/errorHandler.js";
 import { demoConfig } from "../config/demo.js";
 
+/** Hard ceiling for all deployments — protects Azure cost and memory. */
+export const ABSOLUTE_MAX_TEXT_CHARS = 50_000;
+
+export function getMaxTextChars() {
+  if (demoConfig.enabled) {
+    return Math.min(demoConfig.maxTextChars, ABSOLUTE_MAX_TEXT_CHARS);
+  }
+  return ABSOLUTE_MAX_TEXT_CHARS;
+}
+
 export function assertTextWithinLimit(text, label = "text") {
   const trimmed = text?.trim() ?? "";
   if (!trimmed) {
     throw new AppError(`Please provide ${label} before continuing.`, 400);
   }
 
-  if (demoConfig.enabled && trimmed.length > demoConfig.maxTextChars) {
+  const max = getMaxTextChars();
+  if (trimmed.length > max) {
     throw new AppError(
-      `For this demo, ${label} is limited to ${demoConfig.maxTextChars.toLocaleString()} characters. Try a shorter excerpt.`,
+      `${label.charAt(0).toUpperCase() + label.slice(1)} is limited to ${max.toLocaleString()} characters. Try a shorter excerpt.`,
       413
     );
   }

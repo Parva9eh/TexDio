@@ -1,5 +1,6 @@
 import fs from "fs/promises";
 import path from "path";
+import crypto from "crypto";
 import { fileURLToPath } from "url";
 import { v4 as uuidv4 } from "uuid";
 import { AppError } from "../middleware/errorHandler.js";
@@ -27,15 +28,21 @@ async function ensureJobDir(jobId) {
 
 export async function createJob({ sourceType, sourceValue }) {
   if (demoConfig.enabled && jobs.size >= demoConfig.maxStoredJobs) {
-    throw new AppError(
-      "This demo is at capacity right now. Please try again in a little while.",
-      503
-    );
+    // Opportunistic purge before rejecting at capacity
+    await purgeExpiredJobs();
+    if (jobs.size >= demoConfig.maxStoredJobs) {
+      throw new AppError(
+        "This demo is at capacity right now. Please try again in a little while.",
+        503
+      );
+    }
   }
 
   const id = uuidv4();
+  const ownerToken = crypto.randomBytes(24).toString("hex");
   const job = {
     id,
+    ownerToken,
     sourceType,
     sourceValue,
     status: JobStatus.PENDING,
@@ -82,6 +89,8 @@ export async function updateJob(id, updates) {
   const updated = {
     ...job,
     ...updates,
+    // Never allow callers to wipe ownerToken accidentally
+    ownerToken: updates.ownerToken === undefined ? job.ownerToken : updates.ownerToken,
     updatedAt: new Date().toISOString(),
   };
   jobs.set(id, updated);
