@@ -390,15 +390,17 @@ TexDio is designed to minimize Azure API usage and keep the demo responsive.
 
 ### Built-in optimizations
 
-- **Speech cache** — Listen and Generate share audio for the same text, voice, and language. The server sets `X-Speech-Cache: reused` when cache hits.
+- **Speech cache** — Listen and Generate share audio for the same text, voice, and language (`X-Speech-Cache: reused` on hits).
+- **Speech STS token cache** — Azure Speech access tokens are reused for ~9 minutes instead of per request.
+- **Streamed media responses** — Audio and image files are streamed from disk (not fully buffered).
 - **Translate dedupe** — Re-selecting the same target language returns the cached translation without a new API call.
 - **Bundled voice preview** — The UI ships a local WAV sample (`/samples/voice-preview-en-female.wav`) so visitors can hear a voice without calling Azure.
 - **Bundled sample image** — **Try with sample image** avoids users burning OCR quota on random uploads during demos.
 - **10 MB upload cap** — `express-fileupload` rejects oversized images before they reach Azure.
-- **3,000 character text cap in demo mode** — Keeps TTS and translation costs predictable.
-- **Job TTL and cleanup** — Expired jobs are purged hourly (default 24 h) to bound disk and memory use.
+- **50,000 character hard text cap** (3,000 in demo mode) — Protects Translator/TTS cost in all environments.
+- **Job TTL and cleanup** — Expired jobs are purged hourly (default 24 h); capacity hits also trigger purge.
 - **Lazy-loaded sections** — How It Works and Use Cases load after the main workflow.
-- **Client session restore** — Resumes an in-progress job from `localStorage` without re-running OCR.
+- **Client session restore** — Resumes an in-progress job from `sessionStorage` (job id + owner token) without re-running OCR.
 
 ### Server-side reliability
 
@@ -415,11 +417,18 @@ These protections are enabled on the server by default:
 | Control | Behavior |
 | ------- | -------- |
 | API keys | Only in `server/.env` — never in the client |
+| Job owner token | Created with each job; required on job APIs via `X-Job-Owner-Token` (or `ownerToken` query for media/downloads). Share links stay token-based and public. |
+| Voice / language allowlist | Speech routes accept only configured Azure neural voices and matching locales (SSML injection defense) |
+| Share token redaction | `shareToken` is returned only from `POST /api/jobs/:id/share`, never from job GET |
 | CORS | Locked to `CLIENT_URL` |
-| Security headers | `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy` |
-| URL upload safety | Blocks `localhost`, private IPs, and `.local` / `.internal` hosts (SSRF) |
+| Security headers | nosniff, frame deny, referrer, permissions, CSP (`default-src 'none'`), COOP/CORP; HSTS in production |
+| URL upload safety | Blocks `localhost`, private IPv4/IPv6, and `.local` / `.internal` hosts |
 | JSON body limit | 256 KB |
 | Trust proxy | Enabled for correct client IP behind reverse proxies |
+
+### Job access model
+
+Jobs are not multi-user accounts. Knowing a job UUID alone is **not** enough: mutating and export endpoints require the **owner token** issued only at job creation and stored in the browser session. Public **share** links use a separate short-lived `shareToken`.
 
 ---
 

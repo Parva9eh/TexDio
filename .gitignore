@@ -5,8 +5,12 @@ build/
 .env.local
 server/.env
 server/storage/jobs/
+server/storage/preview-cache/
 *.log
 .DS_Store
 
 # Local dev tools (not committed)
 local/
+
+# Local review notes (not committed)
+CODE_REVIEW.md

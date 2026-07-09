@@ -29,7 +29,9 @@
 
 ## Overview
 
-TexDio is a full-stack web app that extracts text from photos (OCR), lets you edit and translate it, and generates downloadable audio. Each upload runs through a **job-based pipeline** with its own ID — no shared state, no database required.
+TexDio is a full-stack web app that extracts text from photos (OCR), lets you edit and translate it, and turns that text into **files you can keep offline** — audio, plain text, captions, and an ebook.
+
+Each session is a **job** with its own ID and owner token. There is no shared database of user content: results live in a short-lived job folder on the server until you download them, then the job can expire without taking your files with it.
 
 This repository is the maintained **v2 rewrite** of the original TexDio capstone project.
 
@@ -42,6 +44,7 @@ This repository is the maintained **v2 rewrite** of the original TexDio capstone
 1. Open the live demo
 2. Click **Try with sample image** — no upload or sign-up needed
 3. Wait for OCR to finish, then review the extracted text on step 2
+4. Choose a voice, **Generate audio file**, then use the download row
 
 ![TexDio demo — sample image to extracted text](client/src/assets/images/demo.gif)
 
@@ -58,10 +61,59 @@ This repository is the maintained **v2 rewrite** of the original TexDio capstone
 | -------------------- | --------------------------------------------------------------------------- |
 | **OCR**              | Azure Image Analysis 4.0 — extract text from photos (JPEG, PNG, WebP, HEIC) |
 | **Edit & translate** | Fix OCR mistakes, translate to supported languages                          |
-| **Text-to-speech**   | Choose language and voice; listen in-browser or download audio              |
-| **Exports**          | Text, audio, SRT, EPUB, and bundled downloads                               |
+| **Text-to-speech**   | Listen in-browser, then generate a downloadable WAV                         |
+| **Exports**          | Text, audio, SRT, EPUB, and a ZIP “download all” bundle                     |
 | **Responsive UI**    | Mobile-first workflow with step-by-step guidance                            |
-| **Demo-safe**        | Rate limits, job TTL, and inactive controls for public hosting              |
+| **Demo-safe**        | Rate limits, job TTL, owner tokens, and inactive controls for public hosting |
+
+## How it works
+
+1. **Upload** an image — or click **Try with sample image** on the live demo  
+2. **Review** extracted text — edit, show OCR confidence, translate  
+3. **Listen** (optional) — plays full speech in the browser without saving a file  
+4. **Generate audio file** — writes a real WAV for that job and unlocks exports  
+5. **Download** what you need — text, audio, captions, EPUB, or everything in a ZIP  
+
+```text
+Photo / paste  →  OCR or detect  →  edit / translate  →  TTS  →  your device
+```
+
+## Downloads & exports
+
+TexDio is designed so the **result leaves the browser**. The product is not “stream forever in our app” — it is **extract → edit → speak → take the files with you**.
+
+### Listen vs generate
+
+| Action | What you get |
+| ------ | ------------ |
+| **Listen to text** | Full speech **in the browser** only. Not saved as a job file. |
+| **Generate audio file** | Server writes `audio.wav` for the job → in-app player **and** the export row unlock. |
+
+Listen and Generate **share a speech cache** when text, voice, and language match, so generating after a listen often reuses the same synthesis (no second Azure TTS call).
+
+### What you can download
+
+Exports appear **after Generate audio file** succeeds:
+
+| Download | Format | Purpose |
+| -------- | ------ | ------- |
+| **Download text** | `.txt` | Extracted or translated text for notes and editors |
+| **Download audio** | `.wav` | Offline listening (phone files, car, other apps) |
+| **Download SRT** | `.srt` | Timed captions for players and accessibility tools |
+| **Download EPUB** | `.epub` | Simple e-book for readers and study workflows |
+| **Download all** | `.zip` | Text + audio + SRT in one archive (primary action) |
+
+**SRT timings** are estimated from sentence length (about 2.5 words/sec), not word-level alignment from Azure — useful for many study and accessibility cases, not broadcast-grade forced alignment.
+
+**Share link** is separate: a short-lived public link so someone can **read** the text. It does **not** give recipients your private download URLs or owner token.
+
+### Offline kit, temporary server
+
+- Downloaded files live on **your device**.
+- Server job folders age out (default **24 hours** in demo-oriented setups).
+- Export links require the job **owner token** (sent as a query param because normal download links cannot set custom headers).
+
+You can also **Add to Home Screen** (web app manifest + service worker shell). That makes the UI feel app-like; OCR and TTS still need the API and network.
 
 ## Tech stack
 
@@ -91,14 +143,7 @@ npm run dev
 | Client  | http://localhost:5173 |
 | API     | http://localhost:8080 |
 
-Full Azure setup, `$0` production deploy, and troubleshooting: **[SETUP.md](./SETUP.md)**.
-
-## How it works
-
-1. **Upload** an image — or click **Try with sample image** on the live demo
-2. **Review** extracted text — edit, show OCR confidence, translate
-3. **Generate** audio with your chosen language and voice
-4. **Export** text, audio, subtitles, or an EPUB bundle
+Full Azure setup, production deploy, security notes, and troubleshooting: **[SETUP.md](./SETUP.md)**.
 
 ## Project structure
 
@@ -106,15 +151,16 @@ Full Azure setup, `$0` production deploy, and troubleshooting: **[SETUP.md](./SE
 TexDio/
 ├── client/                 # Vite + React frontend
 │   └── src/
-│       ├── components/
-│       ├── api/
-│       └── assets/images/  # Branding, showcase & demo assets
+│       ├── components/     # UI (incl. TextAudioStep + workspace)
+│       ├── hooks/          # e.g. useJobWorkspace
+│       ├── api/            # API client + owner-token headers
+│       └── styles/         # Modular CSS
 ├── server/                 # Express API
 │   ├── src/
-│   │   ├── routes/
-│   │   ├── services/       # Azure integrations
+│   │   ├── routes/jobs/    # Create, text, speech, exports, share
+│   │   ├── services/       # Azure OCR, TTS, translate
 │   │   ├── store/          # Job state (in-memory + disk)
-│   │   └── config/
+│   │   └── middleware/     # Auth, rate limits, security headers
 │   └── storage/jobs/       # Per-job files (gitignored)
 ├── SETUP.md
 └── render.yaml
@@ -122,32 +168,44 @@ TexDio/
 
 ## API overview
 
-| Method | Endpoint                  | Description                    |
-| ------ | ------------------------- | ------------------------------ |
-| `POST` | `/api/jobs`               | Create job from image upload   |
-| `POST` | `/api/jobs/url`           | Create job from image URL      |
-| `GET`  | `/api/jobs/:id`           | Job status and extracted text  |
-| `POST` | `/api/jobs/:id/translate` | Translate text                 |
-| `POST` | `/api/jobs/:id/speech`    | Generate TTS audio             |
-| `GET`  | `/api/jobs/:id/audio`     | Stream generated audio         |
-| `GET`  | `/api/regions`            | Supported languages and voices |
-| `GET`  | `/api/health`             | Server status and demo limits  |
+Job endpoints require an **owner token** from job creation (`X-Job-Owner-Token` header, or `ownerToken` query for media/downloads).
+
+| Method | Endpoint                         | Description                          |
+| ------ | -------------------------------- | ------------------------------------ |
+| `POST` | `/api/jobs`                      | Create job from image upload         |
+| `POST` | `/api/jobs/text`                 | Create job from pasted text          |
+| `POST` | `/api/jobs/url`                  | Create job from image URL            |
+| `GET`  | `/api/jobs/:id`                  | Job status and text (owner required) |
+| `PATCH`| `/api/jobs/:id/text`             | Save edited text                     |
+| `POST` | `/api/jobs/:id/translate`        | Translate text                       |
+| `POST` | `/api/jobs/:id/speech`           | Generate TTS audio file              |
+| `POST` | `/api/jobs/:id/speech/listen`    | TTS for in-browser listen            |
+| `GET`  | `/api/jobs/:id/audio`            | Stream generated audio               |
+| `GET`  | `/api/jobs/:id/text/download`    | Download `.txt`                      |
+| `GET`  | `/api/jobs/:id/srt/download`     | Download `.srt`                      |
+| `GET`  | `/api/jobs/:id/epub/download`    | Download `.epub`                     |
+| `GET`  | `/api/jobs/:id/download/all`     | ZIP: text + audio + SRT              |
+| `POST` | `/api/jobs/:id/share`            | Create short-lived share link        |
+| `GET`  | `/api/share/:token`              | Public share payload                 |
+| `GET`  | `/api/regions`                   | Supported languages and voices       |
+| `GET`  | `/api/health`                    | Server status and demo limits        |
 
 ## What's new in v2
 
 - Job-based pipeline — isolated per upload, no shared files
+- Owner tokens — job UUID alone is not enough to read or export a session
 - No database — voices and languages in static config
 - Environment-based secrets — API keys never in the client bundle
 - Image Analysis 4.0 OCR — current Azure Read API
-- Async/await throughout — clearer error handling end-to-end
+- Speech cache, voice allowlisting, and export formats (text / WAV / SRT / EPUB / ZIP)
 
 ## Development
 
-TexDio v2 was built with development assistance from **Grok Build** by **SpaceXAI**, using **Visual Studio Code** — architecture, deployment hardening, demo-mode UX, mobile layout, screenshot tooling, and README polish.
+TexDio v2 was built with development assistance from **Grok Build** by **xAI**, using **Visual Studio Code** — architecture, deployment hardening, demo-mode UX, mobile layout, screenshot tooling, and docs polish.
 
 <p align="center">
-    <img src="https://img.shields.io/badge/Visual%20Studio%20Code-007ACC?style=for-the-badge&logo=visualstudiocode&logoColor=white" alt="Visual Studio Code">
+  <img src="https://img.shields.io/badge/Visual%20Studio%20Code-007ACC?style=for-the-badge&logo=visualstudiocode&logoColor=white" alt="Visual Studio Code">
   <a href="https://x.ai/grok">
-    <img src="https://img.shields.io/badge/Grok-SpaceXAI-000000?style=for-the-badge&logo=xai&logoColor=white" alt="Grok by SpaceXAI">
+    <img src="https://img.shields.io/badge/Grok-xAI-000000?style=for-the-badge&logo=xai&logoColor=white" alt="Grok by xAI">
   </a>
 </p>
