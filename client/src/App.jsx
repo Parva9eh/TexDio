@@ -11,11 +11,17 @@ import Alert from "./components/Alert.jsx";
 import DemoNotice from "./components/DemoNotice.jsx";
 import ImageInput from "./components/ImageInput.jsx";
 import TextEntry from "./components/TextEntry.jsx";
-import LanguageSelect from "./components/LanguageSelect.jsx";
+import TextAudioStep from "./components/TextAudioStep.jsx";
 import Footer from "./components/Footer.jsx";
 import PrivacyModal from "./components/PrivacyModal.jsx";
 import uploadIcon from "./assets/icons/upload.svg";
 import musicIcon from "./assets/icons/music-note.svg";
+import {
+  hydrateOwnerTokenFromSession,
+  setOwnerToken,
+  clearOwnerTokens,
+  getOwnerToken,
+} from "./utils/session.js";
 
 const HowItWorks = lazy(() => import("./components/HowItWorks.jsx"));
 const UseCases = lazy(() => import("./components/UseCases.jsx"));
@@ -82,10 +88,13 @@ export default function App() {
     setErrorRecovery(null);
     setSuccess(null);
     clearSession();
+    clearOwnerTokens();
     trackEvent("session_reset");
   }, []);
 
   useEffect(() => {
+    hydrateOwnerTokenFromSession();
+
     getHealth().then((health) => {
       if (health?.demoMode) {
         setDemoLimits(health.limits ?? {});
@@ -105,7 +114,8 @@ export default function App() {
       return;
     }
 
-    if (session.jobId) {
+    if (session.jobId && session.ownerToken) {
+      setOwnerToken(session.jobId, session.ownerToken);
       getJob(session.jobId)
         .then((restoredJob) => {
           if (restoredJob.status === "ready") {
@@ -114,21 +124,33 @@ export default function App() {
             trackEvent("session_resumed", { step: session.step });
           } else {
             clearSession();
+            clearOwnerTokens();
           }
         })
-        .catch(() => clearSession())
+        .catch(() => {
+          clearSession();
+          clearOwnerTokens();
+        })
         .finally(() => setRestoringSession(false));
-    } else if (session.step === 1) {
+    } else if (session.step === 1 && !session.jobId) {
       setStep(1);
       trackEvent("session_resumed", { step: 1 });
       setRestoringSession(false);
     } else {
+      // Stale session without owner token cannot re-auth — clear it
+      if (session.jobId && !session.ownerToken) {
+        clearSession();
+      }
       setRestoringSession(false);
     }
   }, []);
 
   useEffect(() => {
-    saveSession({ jobId: job?.id ?? null, step });
+    saveSession({
+      jobId: job?.id ?? null,
+      ownerToken: job?.id ? getOwnerToken(job.id) : null,
+      step,
+    });
   }, [job?.id, step]);
 
   useEffect(() => {
@@ -144,6 +166,9 @@ export default function App() {
   }, []);
 
   function handleJobCreated(newJob) {
+    if (newJob?.id && newJob?.ownerToken) {
+      setOwnerToken(newJob.id, newJob.ownerToken);
+    }
     setJob(newJob);
     if (step === 0) {
       setStep(1);
@@ -225,7 +250,7 @@ export default function App() {
             )}
 
             {step === 1 && job && (
-              <LanguageSelect
+              <TextAudioStep
                 job={job}
                 regions={regions}
                 demoLimits={demoLimits}

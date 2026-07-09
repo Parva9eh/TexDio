@@ -1,4 +1,5 @@
 import { API_BASE } from "../config/api.js";
+import { getOwnerToken, setOwnerToken } from "../utils/session.js";
 
 function buildApiError(response, data) {
   if (data?.error) return data.error;
@@ -6,6 +7,9 @@ function buildApiError(response, data) {
   if (import.meta.env.PROD) {
     if (response.status === 404) {
       return "The TexDio API was not found. Set VITE_API_URL to your Render URL including /api (e.g. https://YOUR-API.onrender.com/api), then redeploy Vercel.";
+    }
+    if (response.status === 403) {
+      return data?.error ?? "You don't have access to this session. Please start over.";
     }
     if (response.status >= 500) {
       return "The TexDio API is unavailable. Verify the backend is running and Azure keys are set.";
@@ -22,6 +26,26 @@ function buildApiError(response, data) {
   }
 
   return "Something went wrong. Please try again.";
+}
+
+function ownerHeaders(jobId, extra = {}) {
+  const token = getOwnerToken(jobId);
+  if (!token) return { ...extra };
+  return { ...extra, "X-Job-Owner-Token": token };
+}
+
+function withOwnerQuery(url, jobId) {
+  const token = getOwnerToken(jobId);
+  if (!token) return url;
+  const sep = url.includes("?") ? "&" : "?";
+  return `${url}${sep}ownerToken=${encodeURIComponent(token)}`;
+}
+
+function rememberOwner(job) {
+  if (job?.id && job?.ownerToken) {
+    setOwnerToken(job.id, job.ownerToken);
+  }
+  return job;
 }
 
 async function request(path, options = {}) {
@@ -45,6 +69,26 @@ async function request(path, options = {}) {
   return data;
 }
 
+async function requestBlob(path, options = {}) {
+  let response;
+  try {
+    response = await fetch(`${API_BASE}${path}`, options);
+  } catch {
+    throw new Error(
+      import.meta.env.PROD
+        ? "Can't reach the TexDio API. Check VITE_API_URL and that the backend is deployed."
+        : "Can't reach the TexDio server. Run npm run dev from the project root."
+    );
+  }
+
+  if (!response.ok) {
+    const data = await response.json().catch(() => null);
+    throw new Error(buildApiError(response, data));
+  }
+
+  return response;
+}
+
 export async function getHealth() {
   try {
     const response = await fetch(`${API_BASE}/health`);
@@ -62,35 +106,40 @@ export function getRegions() {
 }
 
 export function getJob(id) {
-  return request(`/jobs/${id}`);
+  return request(`/jobs/${id}`, {
+    headers: ownerHeaders(id),
+  });
 }
 
 export async function createJobFromFile(file) {
   const formData = new FormData();
   formData.append("file", file);
-  return request("/jobs", { method: "POST", body: formData });
+  const job = await request("/jobs", { method: "POST", body: formData });
+  return rememberOwner(job);
 }
 
-export function createJobFromText(text) {
-  return request("/jobs/text", {
+export async function createJobFromText(text) {
+  const job = await request("/jobs/text", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ text }),
   });
+  return rememberOwner(job);
 }
 
-export function createJobFromUrl(url) {
-  return request("/jobs/url", {
+export async function createJobFromUrl(url) {
+  const job = await request("/jobs/url", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ url }),
   });
+  return rememberOwner(job);
 }
 
 export function updateJobText(id, text) {
   return request(`/jobs/${id}/text`, {
     method: "PATCH",
-    headers: { "Content-Type": "application/json" },
+    headers: ownerHeaders(id, { "Content-Type": "application/json" }),
     body: JSON.stringify({ text }),
   });
 }
@@ -98,7 +147,7 @@ export function updateJobText(id, text) {
 export function translateJob(id, language) {
   return request(`/jobs/${id}/translate`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: ownerHeaders(id, { "Content-Type": "application/json" }),
     body: JSON.stringify({ language }),
   });
 }
@@ -106,24 +155,17 @@ export function translateJob(id, language) {
 export function generateSpeech(id, voice, language) {
   return request(`/jobs/${id}/speech`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: ownerHeaders(id, { "Content-Type": "application/json" }),
     body: JSON.stringify({ voice, language }),
   });
 }
 
 export async function listenToText(id, voice, language) {
-  const response = await fetch(`${API_BASE}/jobs/${id}/speech/listen`, {
+  const response = await requestBlob(`/jobs/${id}/speech/listen`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: ownerHeaders(id, { "Content-Type": "application/json" }),
     body: JSON.stringify({ voice, language }),
   });
-
-  if (!response.ok) {
-    const data = await response.json().catch(() => null);
-    throw new Error(
-      data?.error ?? "Something went wrong. Please try again."
-    );
-  }
 
   const blob = await response.blob();
   const reused = response.headers.get("X-Speech-Cache") === "reused";
@@ -131,61 +173,50 @@ export async function listenToText(id, voice, language) {
 }
 
 export async function previewVoice(id, voice, language) {
-  const response = await fetch(`${API_BASE}/jobs/${id}/speech/preview`, {
+  const response = await requestBlob(`/jobs/${id}/speech/preview`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: ownerHeaders(id, { "Content-Type": "application/json" }),
     body: JSON.stringify({ voice, language }),
   });
-
-  if (!response.ok) {
-    const data = await response.json().catch(() => null);
-    throw new Error(
-      data?.error ?? "Something went wrong. Please try again."
-    );
-  }
-
   return response.blob();
 }
 
 export function getAudioUrl(id) {
-  return `${API_BASE}/jobs/${id}/audio`;
+  return withOwnerQuery(`${API_BASE}/jobs/${id}/audio`, id);
 }
 
 export function getTextDownloadUrl(id) {
-  return `${API_BASE}/jobs/${id}/text/download`;
+  return withOwnerQuery(`${API_BASE}/jobs/${id}/text/download`, id);
 }
 
 export function getBundleDownloadUrl(id) {
-  return `${API_BASE}/jobs/${id}/download/all`;
+  return withOwnerQuery(`${API_BASE}/jobs/${id}/download/all`, id);
 }
 
 export function getSrtDownloadUrl(id) {
-  return `${API_BASE}/jobs/${id}/srt/download`;
+  return withOwnerQuery(`${API_BASE}/jobs/${id}/srt/download`, id);
 }
 
 export function getEpubDownloadUrl(id) {
-  return `${API_BASE}/jobs/${id}/epub/download`;
+  return withOwnerQuery(`${API_BASE}/jobs/${id}/epub/download`, id);
 }
 
 export function getJobImageUrl(id) {
-  return `${API_BASE}/jobs/${id}/image`;
+  return withOwnerQuery(`${API_BASE}/jobs/${id}/image`, id);
 }
 
 export function createShareLink(id) {
-  return request(`/jobs/${id}/share`, { method: "POST" });
+  return request(`/jobs/${id}/share`, {
+    method: "POST",
+    headers: ownerHeaders(id),
+  });
 }
 
 export async function pronounceWord(id, word, voice, language) {
-  const response = await fetch(`${API_BASE}/jobs/${id}/speech/word`, {
+  const response = await requestBlob(`/jobs/${id}/speech/word`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: ownerHeaders(id, { "Content-Type": "application/json" }),
     body: JSON.stringify({ word, voice, language }),
   });
-
-  if (!response.ok) {
-    const data = await response.json().catch(() => null);
-    throw new Error(data?.error ?? "Something went wrong. Please try again.");
-  }
-
   return response.blob();
 }
