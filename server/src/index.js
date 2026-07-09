@@ -11,7 +11,7 @@ import {
   createCorsOriginChecker,
 } from "./utils/corsOrigins.js";
 import fileUpload from "express-fileupload";
-import jobsRouter from "./routes/jobs.js";
+import jobsRouter from "./routes/jobs/index.js";
 import regionsRouter from "./routes/regions.js";
 import shareRouter from "./routes/share.js";
 import { errorHandler } from "./middleware/errorHandler.js";

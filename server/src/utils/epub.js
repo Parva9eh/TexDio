@@ -1,7 +1,4 @@
-import { createRequire } from "module";
-
-const require = createRequire(import.meta.url);
-const archiver = require("archiver");
+import { createArchiver } from "./archiver.js";
 
 export function buildEpubBuffer({ title, author, text }) {
   const paragraphs = text
@@ -62,7 +59,8 @@ export function buildEpubBuffer({ title, author, text }) {
 
   return new Promise((resolve, reject) => {
     const chunks = [];
-    const archive = archiver("zip", { zlib: { level: 9 } });
+    // Level 3: good for text XML; wav in other zips uses lower level separately
+    const archive = createArchiver("zip", { zlib: { level: 6 } });
 
     archive.on("data", (chunk) => chunks.push(chunk));
     archive.on("end", () => resolve(Buffer.concat(chunks)));

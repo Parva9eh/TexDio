@@ -8,6 +8,12 @@ import {
   mapTtsError,
 } from "../utils/userErrors.js";
 
+/** Azure STS tokens are valid ~10 minutes; refresh early to avoid edge failures. */
+const TOKEN_TTL_MS = 9 * 60 * 1000;
+
+/** @type {{ key: string, region: string, token: string, expiresAt: number } | null} */
+let tokenCache = null;
+
 function getSpeechConfig() {
   const key = process.env.AZURE_SPEECH_KEY;
   const region = process.env.AZURE_SPEECH_REGION;
@@ -20,6 +26,15 @@ function getSpeechConfig() {
 }
 
 async function getAccessToken(key, region) {
+  if (
+    tokenCache &&
+    tokenCache.key === key &&
+    tokenCache.region === region &&
+    Date.now() < tokenCache.expiresAt
+  ) {
+    return tokenCache.token;
+  }
+
   const response = await azureFetch(
     `https://${region}.api.cognitive.microsoft.com/sts/v1.0/issueToken`,
     {
@@ -33,19 +48,38 @@ async function getAccessToken(key, region) {
     throw new AppError(PublicMessages.SPEECH_UNAVAILABLE, 502);
   }
 
-  return response.text();
+  const token = await response.text();
+  tokenCache = {
+    key,
+    region,
+    token,
+    expiresAt: Date.now() + TOKEN_TTL_MS,
+  };
+  return token;
 }
 
-function buildSsml(text, voice, language) {
-  const escaped = text
+/** Test helper — clear cached STS token. */
+export function clearSpeechTokenCache() {
+  tokenCache = null;
+}
+
+function escapeXml(text) {
+  return text
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&apos;");
+}
 
-  return `<speak version="1.0" xml:lang="${language}">
-  <voice xml:lang="${language}" name="${voice}">${escaped}</voice>
+function buildSsml(text, voice, language) {
+  // voice/language must already be allowlisted by assertValidVoiceLanguage
+  const escaped = escapeXml(text);
+  const safeLang = escapeXml(language);
+  const safeVoice = escapeXml(voice);
+
+  return `<speak version="1.0" xml:lang="${safeLang}">
+  <voice xml:lang="${safeLang}" name="${safeVoice}">${escaped}</voice>
 </speak>`;
 }
 
