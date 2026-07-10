@@ -34,10 +34,20 @@ let markBody = sourceSvg
   .replace(/#f{3,8}\b/gi, "#ffffff")
   .replace(/fill:\s*#ffffff/gi, "fill:#ffffff");
 
-// Transparent canvas + round navy disc + original white logo (inset)
+// Transparent canvas + round navy disc + light ring for contrast on dark chrome
+// + original white logo (inset so it doesn't touch the disc edge)
 const faviconSvg = `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192" width="192" height="192">
   <circle cx="96" cy="96" r="${DISC_RADIUS}" fill="${BG}"/>
+  <circle
+    cx="96"
+    cy="96"
+    r="${DISC_RADIUS - 2.5}"
+    fill="none"
+    stroke="#90caf9"
+    stroke-width="3"
+    opacity="0.55"
+  />
   <g transform="translate(96 96) scale(${MARK_SCALE}) translate(-96 -96)">
     ${markBody}
   </g>
