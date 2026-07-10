@@ -136,12 +136,15 @@ jobs:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
           VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+          # Keep devDependencies (vite) available for local `vercel build`
+          NODE_ENV: development
         working-directory: client
         run: |
           set -euo pipefail
-          # Install app deps so `vercel build` can run `vite build` locally in CI
           npm ci
+          export PATH="$PWD/node_modules/.bin:$PATH"
           npm install --global vercel@latest
           vercel pull --yes --environment=production --token="$VERCEL_TOKEN"
+          # Prefer npm run build so vite resolves via package scripts / PATH
           vercel build --prod --token="$VERCEL_TOKEN"
           vercel deploy --prebuilt --prod --token="$VERCEL_TOKEN"
