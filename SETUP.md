@@ -274,9 +274,11 @@ Do **not** use Render **Starter** ($7) unless you need always-on. For a hobby po
 | **Name** | e.g. `texdio-api` |
 | **Root Directory** | `server` |
 | **Runtime** | Node |
-| **Build Command** | `npm install` |
+| **Build Command** | `npm ci && npm test && npm run typecheck` |
 | **Start Command** | `npm start` |
 | **Instance type** | **Free** |
+
+That build command is a **safety net**: if unit tests or typecheck fail, Render will not ship the new API version.
 
 4. **Environment** → add variables (use your real Azure values):
 
@@ -341,7 +343,66 @@ Replace with your real Render URL. **No trailing slash.** Redeploy after changin
 
 ---
 
-### 5c — $0 deploy checklist
+### 5c — Deploy only after green CI (recommended)
+
+GitHub Actions, Vercel, and Render all react to `git push` **independently**. A red CI job does **not** stop Vercel/Render unless you wire it that way.
+
+TexDio uses a **two-layer** gate:
+
+| Layer | What it does |
+| ----- | ------------ |
+| **1. GitHub Actions `deploy` job** | Runs only after server tests, typecheck, client build, and E2E are green on `main`. Then triggers production deploys. |
+| **2. Render build safety net** | `npm test && npm run typecheck` in the API build command — broken server code fails the Render build even if Auto-Deploy is still on. |
+
+#### Turn off auto-deploy from Git (required for layer 1)
+
+**Render**
+
+1. Service → **Settings** → **Build & Deploy**
+2. Set **Auto-Deploy** to **No**
+3. **Settings** → **Deploy Hook** → create a hook → copy the URL  
+4. GitHub repo → **Settings** → **Secrets and variables** → **Actions** → add:
+   - `RENDER_DEPLOY_HOOK_URL` = that hook URL
+
+**Vercel**
+
+1. Project → **Settings** → **Git**
+2. Disable **Production** auto-deploy from the `main` branch (or disconnect Git deploy for production and use the token flow below)
+3. Create a Vercel token (Account → Tokens)
+4. Project → **Settings** → **General** → copy **Project ID**; team/org ID from the team URL or `vercel whoami` / project settings
+5. GitHub Actions secrets:
+   - `VERCEL_TOKEN`
+   - `VERCEL_ORG_ID`
+   - `VERCEL_PROJECT_ID`
+
+Optional: create a GitHub Environment named **`production`** (used by the deploy job) and restrict who can approve if you want manual approval.
+
+#### What happens on each push to `main`
+
+```text
+push to main
+  → CI: tests + typecheck + client build + e2e
+       ├─ any job red  → deploy job skipped → no production deploy from Actions
+       └─ all green    → deploy job
+            ├─ POST Render deploy hook (if secret set)
+            └─ vercel build + deploy --prod (if Vercel secrets set)
+```
+
+Pull requests run CI only (no production deploy).
+
+If CI is green but deploy secrets are missing, Actions prints a warning and does not fail the workflow — configure secrets so production updates keep flowing.
+
+#### Checklist (gated deploy)
+
+- [ ] Render **Auto-Deploy = No**
+- [ ] `RENDER_DEPLOY_HOOK_URL` secret set
+- [ ] Vercel production auto-deploy from Git off (or limited)
+- [ ] `VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID` secrets set
+- [ ] Latest Actions run on `main` shows **Deploy production (green CI only)** succeeding
+
+---
+
+### 5d — $0 deploy checklist
 
 - [ ] Azure F0 keys on Render (never in git or Vercel)
 - [ ] `DEMO_MODE=true` on Render
@@ -351,10 +412,11 @@ Replace with your real Render URL. **No trailing slash.** Redeploy after changin
 - [ ] Sample upload returns 201 on Render
 - [ ] Azure budget alert configured
 - [ ] Expect ~1 min delay on first visit after the API has been idle
+- [ ] (Recommended) Deploy gated on green CI — section **5c**
 
 ---
 
-### 5d — Local production smoke test (optional)
+### 5e — Local production smoke test (optional)
 
 Simulate Vercel + Render routing before deploying:
 
@@ -540,6 +602,7 @@ See **Step 5c** for the full list. Minimum:
 - [ ] `DEMO_MODE=true` on Render
 - [ ] `CLIENT_URL` on Render matches your Vercel origin(s)
 - [ ] `VITE_API_URL` on Vercel points to `https://<your-api>.onrender.com/api`
+- [ ] Production deploys only after green CI (section **5c**)
 - [ ] Azure budget alert at ~80% of F0 quota
 - [ ] Keys rotated if they were ever committed to git
 

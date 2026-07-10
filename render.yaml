@@ -1,11 +1,17 @@
 # Render Blueprint — TexDio API (Free tier)
 # https://render.com/docs/blueprint-spec
+#
+# Deploy gating:
+# - buildCommand runs unit tests + typecheck so a broken server never becomes live
+#   even if Auto-Deploy is still on.
+# - Prefer: Auto-Deploy OFF + GitHub Actions deploy hook after green CI (SETUP.md).
 services:
   - type: web
     name: texdio
     runtime: node
     rootDir: server
-    buildCommand: npm install
+    # Fail the deploy if tests/typecheck fail (safety net independent of Actions).
+    buildCommand: npm ci && npm test && npm run typecheck
     startCommand: npm start
     healthCheckPath: /api/health
     plan: free
@@ -16,3 +22,4 @@ services:
         value: "true"
       # Set the rest in the Render dashboard (secrets):
       # CLIENT_URL, AZURE_VISION_*, AZURE_SPEECH_*, AZURE_TRANSLATOR_*
+      # Optional: REDIS_URL, TTS_AUDIO_FORMAT, COOKIE_SECURE

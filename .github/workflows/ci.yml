@@ -6,6 +6,11 @@ on:
   pull_request:
     branches: [main]
 
+# Cancel superseded runs on the same branch
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   server-tests:
     name: Server unit tests + typecheck
@@ -62,3 +67,69 @@ jobs:
         working-directory: e2e
         env:
           CI: "1"
+
+  # ---------------------------------------------------------------------------
+  # Production deploy ONLY after every CI job is green.
+  # Requires platform auto-deploy from git to be OFF (see SETUP.md).
+  # ---------------------------------------------------------------------------
+  deploy:
+    name: Deploy production (green CI only)
+    needs: [server-tests, client-build, e2e]
+    if: >
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/main' &&
+      success()
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Check deploy secrets
+        id: secrets
+        env:
+          RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+        run: |
+          set -euo pipefail
+          has_render=0
+          has_vercel=0
+          if [ -n "${RENDER_DEPLOY_HOOK_URL:-}" ]; then has_render=1; fi
+          if [ -n "${VERCEL_TOKEN:-}" ] && [ -n "${VERCEL_ORG_ID:-}" ] && [ -n "${VERCEL_PROJECT_ID:-}" ]; then
+            has_vercel=1
+          fi
+          echo "has_render=$has_render" >> "$GITHUB_OUTPUT"
+          echo "has_vercel=$has_vercel" >> "$GITHUB_OUTPUT"
+          if [ "$has_render" -eq 0 ] && [ "$has_vercel" -eq 0 ]; then
+            echo "::warning::No deploy secrets configured. CI is green but nothing was deployed from Actions."
+            echo "Add RENDER_DEPLOY_HOOK_URL and/or VERCEL_* secrets, and disable auto-deploy on Render/Vercel."
+            echo "See SETUP.md → “Deploy only after green CI”."
+          fi
+
+      - name: Deploy API on Render
+        if: steps.secrets.outputs.has_render == '1'
+        env:
+          RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+        run: |
+          set -euo pipefail
+          echo "Triggering Render deploy hook…"
+          curl -fsS -X POST "$RENDER_DEPLOY_HOOK_URL"
+          echo
+          echo "Render deploy requested."
+
+      - name: Checkout (Vercel client)
+        if: steps.secrets.outputs.has_vercel == '1'
+        uses: actions/checkout@v4
+
+      - name: Deploy client on Vercel (production)
+        if: steps.secrets.outputs.has_vercel == '1'
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+        working-directory: client
+        run: |
+          set -euo pipefail
+          npm install --global vercel@latest
+          vercel pull --yes --environment=production --token="$VERCEL_TOKEN"
+          vercel build --prod --token="$VERCEL_TOKEN"
+          vercel deploy --prebuilt --prod --token="$VERCEL_TOKEN"
