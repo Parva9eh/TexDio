@@ -2,6 +2,7 @@ import fs from "fs/promises";
 import { AppError } from "../middleware/errorHandler.js";
 import { azureFetch } from "../utils/azureFetch.js";
 import { prepareTextForSpeech } from "../utils/speechText.js";
+import { getAudioFormat } from "../config/audio.js";
 import {
   PublicMessages,
   mapServiceConfigError,
@@ -73,7 +74,6 @@ function escapeXml(text) {
 }
 
 function buildSsml(text, voice, language) {
-  // voice/language must already be allowlisted by assertValidVoiceLanguage
   const escaped = escapeXml(text);
   const safeLang = escapeXml(language);
   const safeVoice = escapeXml(voice);
@@ -88,6 +88,7 @@ export async function synthesizeSpeechBuffer(text, voice, language) {
   const token = await getAccessToken(key, region);
   const normalized = prepareTextForSpeech(text);
   const ssml = buildSsml(normalized, voice, language);
+  const format = getAudioFormat();
 
   const response = await azureFetch(
     `https://${region}.tts.speech.microsoft.com/cognitiveservices/v1`,
@@ -96,7 +97,7 @@ export async function synthesizeSpeechBuffer(text, voice, language) {
       headers: {
         Authorization: `Bearer ${token}`,
         "Content-Type": "application/ssml+xml",
-        "X-Microsoft-OutputFormat": "riff-24khz-16bit-mono-pcm",
+        "X-Microsoft-OutputFormat": format.azure,
         "User-Agent": "TexDio",
       },
       body: ssml,

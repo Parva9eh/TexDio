@@ -13,14 +13,14 @@ const EXPORTS = [
   {
     id: "audio",
     label: "Download audio",
-    info: ".wav audio file generated from your text. Play offline or import into other apps.",
+    info: "Compressed speech audio (MP3 by default, or WAV if configured). Play offline or import into other apps.",
     icon: musicIcon,
     primary: false,
   },
   {
     id: "srt",
     label: "Download SRT",
-    info: "SubRip caption file with timed lines. Use with video players or accessibility tools.",
+    info: "SubRip captions with estimated timings from sentence length (not word-level speech alignment). Use with video players or accessibility tools.",
     icon: null,
     primary: false,
   },
@@ -34,7 +34,7 @@ const EXPORTS = [
   {
     id: "all",
     label: "Download all",
-    info: "ZIP bundle with text, audio, and SRT captions in one download.",
+    info: "ZIP bundle with text, audio, SRT captions, and EPUB in one download.",
     icon: null,
     primary: true,
   },
@@ -59,6 +59,9 @@ export default function ExportDownloads({ links }) {
           <InfoTip label={item.label} description={item.info} />
         </div>
       ))}
+      <p className="downloads__note" role="note">
+        SRT timings are estimated from sentence length, not exact speech timestamps.
+      </p>
     </div>
   );
 }

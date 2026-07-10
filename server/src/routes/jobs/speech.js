@@ -19,6 +19,7 @@ import {
 } from "../../utils/previewCache.js";
 import { publicJob } from "../../utils/publicJob.js";
 import { requireReadyJob } from "../../middleware/requireJob.js";
+import { getAudioFormat } from "../../config/audio.js";
 
 const router = Router({ mergeParams: true });
 const HOUR = 60 * 60 * 1000;
@@ -79,10 +80,14 @@ router.post(
       req.body.language
     );
 
+    const format = getAudioFormat();
     const cached = await getCachedVoicePreview(voice, language);
     if (cached) {
-      res.setHeader("Content-Type", "audio/wav");
-      res.setHeader("Content-Disposition", 'inline; filename="voice-preview.wav"');
+      res.setHeader("Content-Type", format.mime);
+      res.setHeader(
+        "Content-Disposition",
+        `inline; filename="voice-preview.${format.ext}"`
+      );
       res.setHeader("X-Speech-Cache", "reused");
       return res.send(cached);
     }
@@ -97,8 +102,11 @@ router.post(
     const buffer = await synthesizeSpeechBuffer(previewText, voice, language);
     await setCachedVoicePreview(voice, language, buffer);
 
-    res.setHeader("Content-Type", "audio/wav");
-    res.setHeader("Content-Disposition", 'inline; filename="voice-preview.wav"');
+    res.setHeader("Content-Type", format.mime);
+    res.setHeader(
+      "Content-Disposition",
+      `inline; filename="voice-preview.${format.ext}"`
+    );
     res.send(buffer);
   })
 );
@@ -122,8 +130,12 @@ router.post(
       language
     );
 
-    res.setHeader("Content-Type", "audio/wav");
-    res.setHeader("Content-Disposition", 'inline; filename="listen.wav"');
+    const format = getAudioFormat();
+    res.setHeader("Content-Type", format.mime);
+    res.setHeader(
+      "Content-Disposition",
+      `inline; filename="listen.${format.ext}"`
+    );
     res.setHeader("X-Speech-Cache", reused ? "reused" : "fresh");
     res.send(buffer);
   })
@@ -153,9 +165,13 @@ router.post(
 
     const trimmedWord = word.trim().slice(0, 40);
     const buffer = await synthesizeSpeechBuffer(trimmedWord, voice, language);
+    const format = getAudioFormat();
 
-    res.setHeader("Content-Type", "audio/wav");
-    res.setHeader("Content-Disposition", 'inline; filename="word.wav"');
+    res.setHeader("Content-Type", format.mime);
+    res.setHeader(
+      "Content-Disposition",
+      `inline; filename="word.${format.ext}"`
+    );
     res.send(buffer);
   })
 );

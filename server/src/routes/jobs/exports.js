@@ -14,6 +14,7 @@ import { buildEpubBuffer } from "../../utils/epub.js";
 import { createArchiver } from "../../utils/archiver.js";
 import { sendLocalFile } from "../../utils/sendFile.js";
 import { requireJob } from "../../middleware/requireJob.js";
+import { getAudioFormat } from "../../config/audio.js";
 
 const router = Router({ mergeParams: true });
 
@@ -24,9 +25,10 @@ router.get(
     const job = req.job;
     if (!job.audioReady) throw new AppError(PublicMessages.AUDIO_NOT_READY, 404);
 
+    const format = getAudioFormat();
     sendLocalFile(res, getAudioPath(job.id), {
-      contentType: "audio/wav",
-      disposition: 'inline; filename="texdio-audio.wav"',
+      contentType: format.mime,
+      disposition: `inline; filename="${format.filename}"`,
       notFoundMessage: PublicMessages.AUDIO_NOT_FOUND,
     });
   })
@@ -144,13 +146,25 @@ router.get(
     if (job.audioReady) {
       try {
         await fs.access(audioPath);
-        archive.file(audioPath, { name: "audio.wav" });
+        const format = getAudioFormat();
+        archive.file(audioPath, { name: `audio.${format.ext}` });
       } catch {
         // audio missing — still export text
       }
     }
 
     archive.append(textToSrt(text), { name: "captions.srt" });
+
+    try {
+      const epubBuffer = await buildEpubBuffer({
+        title: "TexDio Export",
+        author: "TexDio",
+        text,
+      });
+      archive.append(epubBuffer, { name: "texdio-export.epub" });
+    } catch {
+      // epub optional — still finish zip
+    }
 
     await archive.finalize();
   })
