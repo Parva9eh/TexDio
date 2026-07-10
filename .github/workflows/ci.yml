@@ -139,8 +139,9 @@ jobs:
         working-directory: client
         run: |
           set -euo pipefail
+          # Install app deps so `vercel build` can run `vite build` locally in CI
+          npm ci
           npm install --global vercel@latest
-          # Link project for this CI run (IDs from secrets / env)
           vercel pull --yes --environment=production --token="$VERCEL_TOKEN"
           vercel build --prod --token="$VERCEL_TOKEN"
           vercel deploy --prebuilt --prod --token="$VERCEL_TOKEN"
