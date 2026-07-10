@@ -62,7 +62,7 @@ This repository is the maintained **v2 rewrite** of the original TexDio capstone
 | **OCR**              | Azure Image Analysis 4.0 — extract text from photos (JPEG, PNG, WebP, HEIC) |
 | **Edit & translate** | Fix OCR mistakes, translate to supported languages                          |
 | **Text-to-speech**   | Listen in-browser, then generate a downloadable WAV                         |
-| **Exports**          | Text, audio, SRT, EPUB, and a ZIP “download all” bundle                     |
+| **Exports**          | Text, MP3/WAV audio, SRT, EPUB, and a ZIP “download all” bundle             |
 | **Responsive UI**    | Mobile-first workflow with step-by-step guidance                            |
 | **Demo-safe**        | Rate limits, job TTL, owner tokens, and inactive controls for public hosting |
 
@@ -101,7 +101,7 @@ Exports appear **after Generate audio file** succeeds:
 | **Download audio** | `.wav` | Offline listening (phone files, car, other apps) |
 | **Download SRT** | `.srt` | Timed captions for players and accessibility tools |
 | **Download EPUB** | `.epub` | Simple e-book for readers and study workflows |
-| **Download all** | `.zip` | Text + audio + SRT in one archive (primary action) |
+| **Download all** | `.zip` | Text + audio + SRT + EPUB in one archive (primary action) |
 
 **SRT timings** are estimated from sentence length (about 2.5 words/sec), not word-level alignment from Azure — useful for many study and accessibility cases, not broadcast-grade forced alignment.
 
@@ -184,9 +184,10 @@ Job endpoints require an **owner token** from job creation (`X-Job-Owner-Token` 
 | `GET`  | `/api/jobs/:id/text/download`    | Download `.txt`                      |
 | `GET`  | `/api/jobs/:id/srt/download`     | Download `.srt`                      |
 | `GET`  | `/api/jobs/:id/epub/download`    | Download `.epub`                     |
-| `GET`  | `/api/jobs/:id/download/all`     | ZIP: text + audio + SRT              |
+| `GET`  | `/api/jobs/:id/download/all`     | ZIP: text + audio + SRT + EPUB       |
 | `POST` | `/api/jobs/:id/share`            | Create short-lived share link        |
 | `GET`  | `/api/share/:token`              | Public share payload                 |
+| `GET`  | `/api/share/:token/audio`        | Shared audio (if generated)          |
 | `GET`  | `/api/regions`                   | Supported languages and voices       |
 | `GET`  | `/api/health`                    | Server status and demo limits        |
 

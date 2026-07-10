@@ -417,7 +417,9 @@ These protections are enabled on the server by default:
 | Control | Behavior |
 | ------- | -------- |
 | API keys | Only in `server/.env` — never in the client |
-| Job owner token | Created with each job; required on job APIs via `X-Job-Owner-Token` (or `ownerToken` query for media/downloads). Share links stay token-based and public. |
+| Job owner token | Created with each job; required on mutating APIs via `X-Job-Owner-Token`. |
+| Signed downloads | Media/export GET links use short-lived HMAC (`exp` + `sig`, ~1 hour) — not the raw owner token in the URL. |
+| Upload allowlist | Image extension + MIME check before OCR (JPEG, PNG, WebP, HEIC, BMP, TIFF, GIF). |
 | Voice / language allowlist | Speech routes accept only configured Azure neural voices and matching locales (SSML injection defense) |
 | Share token redaction | `shareToken` is returned only from `POST /api/jobs/:id/share`, never from job GET |
 | CORS | Locked to `CLIENT_URL` |
@@ -428,7 +430,39 @@ These protections are enabled on the server by default:
 
 ### Job access model
 
-Jobs are not multi-user accounts. Knowing a job UUID alone is **not** enough: mutating and export endpoints require the **owner token** issued only at job creation and stored in the browser session. Public **share** links use a separate short-lived `shareToken`.
+Jobs are not multi-user accounts. Knowing a job UUID alone is **not** enough: mutating APIs require the **owner token** (header). Browser downloads use **signed query params** derived from that token so long-lived secrets stay out of URLs and server logs. Public **share** links use a separate short-lived `shareToken` and may stream shared audio via `GET /api/share/:token/audio`.
+
+Job metadata is written to `storage/jobs/<id>/job.json` and **restored on server restart** until TTL expiry. Rate limits remain **in-process** (fine for a single Render instance; use Redis/edge limits if you scale out).
+
+### Smoke test
+
+With the API running locally:
+
+```bash
+npm run smoke
+# or: npm run smoke --prefix server
+```
+
+### Optional Redis (multi-instance)
+
+Set `REDIS_URL` (e.g. `redis://localhost:6379`) to share **rate limits** and a **job metadata index** across API instances. Disk under `storage/jobs` remains the file source of truth (use a shared volume if you run multiple nodes).
+
+Without `REDIS_URL`, rate limits and job maps stay in-process (fine for a single Render free instance).
+
+### Owner cookies
+
+Job creation sets an **HttpOnly** cookie `texdio_own_<jobId>` (in addition to returning `ownerToken` in JSON). The SPA uses `credentials: "include"`. For cross-site deploys (Vercel + Render), cookies use `SameSite=None; Secure` when `NODE_ENV=production` (override with `COOKIE_SECURE` / `COOKIE_SAMESITE`).
+
+### TTS audio format
+
+Default is **MP3** (`audio-16khz-32kbitrate-mono-mp3`). Set `TTS_AUDIO_FORMAT=wav` for 16 kHz WAV instead.
+
+### Typecheck & E2E
+
+```bash
+npm run typecheck          # server TypeScript pure modules
+npm run test:e2e           # Playwright (mocked API; starts dev servers)
+```
 
 ---
 
