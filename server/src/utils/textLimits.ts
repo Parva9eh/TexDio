@@ -4,14 +4,17 @@ import { demoConfig } from "../config/demo.js";
 /** Hard ceiling for all deployments — protects Azure cost and memory. */
 export const ABSOLUTE_MAX_TEXT_CHARS = 50_000;
 
-export function getMaxTextChars() {
+export function getMaxTextChars(): number {
   if (demoConfig.enabled) {
     return Math.min(demoConfig.maxTextChars, ABSOLUTE_MAX_TEXT_CHARS);
   }
   return ABSOLUTE_MAX_TEXT_CHARS;
 }
 
-export function assertTextWithinLimit(text, label = "text") {
+export function assertTextWithinLimit(
+  text: string | null | undefined,
+  label = "text"
+): string {
   const trimmed = text?.trim() ?? "";
   if (!trimmed) {
     throw new AppError(`Please provide ${label} before continuing.`, 400);
