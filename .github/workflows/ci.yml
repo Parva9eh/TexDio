@@ -69,16 +69,18 @@ jobs:
           CI: "1"
 
   # ---------------------------------------------------------------------------
-  # Optional production deploys after green CI.
+  # Optional: deploy from Actions (only needed if you do NOT use platform-native
+  # wait-for-CI).
   #
-  # Render (preferred): set Auto-Deploy to "After CI Checks Pass" in the
-  # dashboard — no deploy hook needed; red GitHub checks block API deploys.
+  # Preferred (no secrets required for gating):
+  #   Render  → Auto-Deploy = "After CI Checks Pass"
+  #   Vercel  → Deployment Checks → require the CI jobs above
+  #             (do NOT require this "Deploy production" job as a check)
   #
-  # Vercel: set VERCEL_* secrets and turn off Production auto-deploy from Git
-  # so only this job ships the client after CI is green.
-  #
-  # RENDER_DEPLOY_HOOK_URL is optional (only if Auto-Deploy is fully off and
-  # you want Actions to trigger Render instead of "After CI Checks Pass").
+  # Alternative:
+  #   RENDER_DEPLOY_HOOK_URL  — only if Render Auto-Deploy is fully Off
+  #   VERCEL_TOKEN + ORG_ID + PROJECT_ID — only if Vercel Git production
+  #     auto-deploy is Off and you want Actions to ship the client
   # ---------------------------------------------------------------------------
   deploy:
     name: Deploy production (green CI only)
@@ -88,7 +90,9 @@ jobs:
       github.ref == 'refs/heads/main' &&
       success()
     runs-on: ubuntu-latest
-    environment: production
+    # Avoid a protected "production" environment blocking optional deploys
+    # when secrets are empty. Re-add "environment: production" if you want
+    # manual approval gates.
     steps:
       - name: Check deploy secrets
         id: secrets
@@ -108,11 +112,11 @@ jobs:
           echo "has_render=$has_render" >> "$GITHUB_OUTPUT"
           echo "has_vercel=$has_vercel" >> "$GITHUB_OUTPUT"
           if [ "$has_render" -eq 0 ]; then
-            echo "Render: prefer dashboard Auto-Deploy = After CI Checks Pass (no hook required)."
+            echo "Render: use dashboard Auto-Deploy = After CI Checks Pass (recommended)."
           fi
           if [ "$has_vercel" -eq 0 ]; then
-            echo "::notice::Vercel secrets not set — client deploy from Actions skipped."
-            echo "See SETUP.md → 5c for VERCEL_TOKEN / ORG_ID / PROJECT_ID."
+            echo "Vercel: use Deployment Checks with GitHub Actions (recommended)."
+            echo "Actions→Vercel secrets not set — skipping CLI deploy (OK if Deployment Checks are configured)."
           fi
 
       - name: Deploy API on Render (optional hook)
@@ -121,7 +125,7 @@ jobs:
           RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
         run: |
           set -euo pipefail
-          echo "Triggering Render deploy hook (use only if Auto-Deploy is Off)…"
+          echo "Triggering Render deploy hook (only if Auto-Deploy is Off)…"
           curl -fsS -X POST "$RENDER_DEPLOY_HOOK_URL"
           echo
           echo "Render deploy requested via hook."
@@ -140,6 +144,7 @@ jobs:
         run: |
           set -euo pipefail
           npm install --global vercel@latest
+          # Link project for this CI run (IDs from secrets / env)
           vercel pull --yes --environment=production --token="$VERCEL_TOKEN"
           vercel build --prod --token="$VERCEL_TOKEN"
           vercel deploy --prebuilt --prod --token="$VERCEL_TOKEN"
