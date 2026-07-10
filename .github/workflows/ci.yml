@@ -130,21 +130,45 @@ jobs:
         if: steps.secrets.outputs.has_vercel == '1'
         uses: actions/checkout@v4
 
+      # Run from repo root so monorepo Root Directory "client" resolves correctly.
+      # Running vercel build *inside* client/ with rootDirectory=client looks for
+      # client/client/index.html and fails with "Could not resolve entry module".
       - name: Deploy client on Vercel (production)
         if: steps.secrets.outputs.has_vercel == '1'
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
           VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
-          # Keep devDependencies (vite) available for local `vercel build`
           NODE_ENV: development
-        working-directory: client
         run: |
           set -euo pipefail
-          npm ci
-          export PATH="$PWD/node_modules/.bin:$PATH"
+          npm ci --prefix client
+          export PATH="$GITHUB_WORKSPACE/client/node_modules/.bin:$PATH"
           npm install --global vercel@latest
+
           vercel pull --yes --environment=production --token="$VERCEL_TOKEN"
-          # Prefer npm run build so vite resolves via package scripts / PATH
+
+          # Force monorepo client root so Vite sees client/index.html (not repo root).
+          node <<'NODE'
+          const fs = require("fs");
+          const path = require("path");
+          const p = ".vercel/project.json";
+          if (!fs.existsSync(p)) {
+            console.error("Missing .vercel/project.json after vercel pull");
+            process.exit(1);
+          }
+          const j = JSON.parse(fs.readFileSync(p, "utf8"));
+          j.settings = j.settings || {};
+          // Dashboard may already set this; ensure local CLI build uses client/
+          j.settings.rootDirectory = "client";
+          fs.writeFileSync(p, JSON.stringify(j, null, 2));
+          console.log("Using rootDirectory:", j.settings.rootDirectory);
+          const entry = path.join("client", "index.html");
+          if (!fs.existsSync(entry)) {
+            console.error("Missing", entry);
+            process.exit(1);
+          }
+          NODE
+
           vercel build --prod --token="$VERCEL_TOKEN"
           vercel deploy --prebuilt --prod --token="$VERCEL_TOKEN"
