@@ -122,7 +122,7 @@ You can also **Add to Home Screen** (web app manifest + service worker shell). T
 | Frontend    | React 18, Vite, CSS custom properties        |
 | Backend     | Node.js 20+, Express                         |
 | AI services | Azure Vision (OCR), Speech (TTS), Translator |
-| Deploy      | Vercel (client) + Render Free (API)          |
+| Deploy      | Vercel (client, Actions after CI) + Render Free (API) |
 
 ## Quick start
 

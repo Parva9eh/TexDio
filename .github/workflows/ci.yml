@@ -69,18 +69,16 @@ jobs:
           CI: "1"
 
   # ---------------------------------------------------------------------------
-  # Optional: deploy from Actions (only needed if you do NOT use platform-native
-  # wait-for-CI).
+  # Production deploy after green CI.
   #
-  # Preferred (no secrets required for gating):
-  #   Render  → Auto-Deploy = "After CI Checks Pass"
-  #   Vercel  → Deployment Checks → require the CI jobs above
-  #             (do NOT require this "Deploy production" job as a check)
+  # Vercel (this project):
+  #   Ignored Build Step = "Don't Build Anything" (no Git deploys)
+  #   Secrets: VERCEL_TOKEN, VERCEL_ORG_ID, VERCEL_PROJECT_ID
+  #   This job: vercel pull → build --prod → deploy --prebuilt --prod
   #
-  # Alternative:
-  #   RENDER_DEPLOY_HOOK_URL  — only if Render Auto-Deploy is fully Off
-  #   VERCEL_TOKEN + ORG_ID + PROJECT_ID — only if Vercel Git production
-  #     auto-deploy is Off and you want Actions to ship the client
+  # Render (preferred):
+  #   Auto-Deploy = "After CI Checks Pass" (no hook required)
+  #   Optional: RENDER_DEPLOY_HOOK_URL only if Auto-Deploy is fully Off
   # ---------------------------------------------------------------------------
   deploy:
     name: Deploy production (green CI only)
@@ -90,9 +88,6 @@ jobs:
       github.ref == 'refs/heads/main' &&
       success()
     runs-on: ubuntu-latest
-    # Avoid a protected "production" environment blocking optional deploys
-    # when secrets are empty. Re-add "environment: production" if you want
-    # manual approval gates.
     steps:
       - name: Check deploy secrets
         id: secrets
@@ -115,8 +110,9 @@ jobs:
             echo "Render: use dashboard Auto-Deploy = After CI Checks Pass (recommended)."
           fi
           if [ "$has_vercel" -eq 0 ]; then
-            echo "Vercel: use Deployment Checks with GitHub Actions (recommended)."
-            echo "Actions→Vercel secrets not set — skipping CLI deploy (OK if Deployment Checks are configured)."
+            echo "::error::Vercel secrets missing (VERCEL_TOKEN, VERCEL_ORG_ID, VERCEL_PROJECT_ID)."
+            echo "With Ignored Build Step = Don't Build Anything, production will not update without them."
+            exit 1
           fi
 
       - name: Deploy API on Render (optional hook)
