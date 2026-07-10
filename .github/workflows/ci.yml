@@ -69,8 +69,16 @@ jobs:
           CI: "1"
 
   # ---------------------------------------------------------------------------
-  # Production deploy ONLY after every CI job is green.
-  # Requires platform auto-deploy from git to be OFF (see SETUP.md).
+  # Optional production deploys after green CI.
+  #
+  # Render (preferred): set Auto-Deploy to "After CI Checks Pass" in the
+  # dashboard — no deploy hook needed; red GitHub checks block API deploys.
+  #
+  # Vercel: set VERCEL_* secrets and turn off Production auto-deploy from Git
+  # so only this job ships the client after CI is green.
+  #
+  # RENDER_DEPLOY_HOOK_URL is optional (only if Auto-Deploy is fully off and
+  # you want Actions to trigger Render instead of "After CI Checks Pass").
   # ---------------------------------------------------------------------------
   deploy:
     name: Deploy production (green CI only)
@@ -99,22 +107,24 @@ jobs:
           fi
           echo "has_render=$has_render" >> "$GITHUB_OUTPUT"
           echo "has_vercel=$has_vercel" >> "$GITHUB_OUTPUT"
-          if [ "$has_render" -eq 0 ] && [ "$has_vercel" -eq 0 ]; then
-            echo "::warning::No deploy secrets configured. CI is green but nothing was deployed from Actions."
-            echo "Add RENDER_DEPLOY_HOOK_URL and/or VERCEL_* secrets, and disable auto-deploy on Render/Vercel."
-            echo "See SETUP.md → “Deploy only after green CI”."
+          if [ "$has_render" -eq 0 ]; then
+            echo "Render: prefer dashboard Auto-Deploy = After CI Checks Pass (no hook required)."
+          fi
+          if [ "$has_vercel" -eq 0 ]; then
+            echo "::notice::Vercel secrets not set — client deploy from Actions skipped."
+            echo "See SETUP.md → 5c for VERCEL_TOKEN / ORG_ID / PROJECT_ID."
           fi
 
-      - name: Deploy API on Render
+      - name: Deploy API on Render (optional hook)
         if: steps.secrets.outputs.has_render == '1'
         env:
           RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
         run: |
           set -euo pipefail
-          echo "Triggering Render deploy hook…"
+          echo "Triggering Render deploy hook (use only if Auto-Deploy is Off)…"
           curl -fsS -X POST "$RENDER_DEPLOY_HOOK_URL"
           echo
-          echo "Render deploy requested."
+          echo "Render deploy requested via hook."
 
       - name: Checkout (Vercel client)
         if: steps.secrets.outputs.has_vercel == '1'

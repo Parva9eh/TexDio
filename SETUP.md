@@ -345,61 +345,67 @@ Replace with your real Render URL. **No trailing slash.** Redeploy after changin
 
 ### 5c — Deploy only after green CI (recommended)
 
-GitHub Actions, Vercel, and Render all react to `git push` **independently**. A red CI job does **not** stop Vercel/Render unless you wire it that way.
+GitHub Actions, Vercel, and Render all react to `git push` **independently** unless you connect them. A red CI job does **not** stop deploys by default.
 
-TexDio uses a **two-layer** gate:
+#### Render (best option): **Auto-Deploy → After CI Checks Pass**
 
-| Layer | What it does |
-| ----- | ------------ |
-| **1. GitHub Actions `deploy` job** | Runs only after server tests, typecheck, client build, and E2E are green on `main`. Then triggers production deploys. |
-| **2. Render build safety net** | `npm test && npm run typecheck` in the API build command — broken server code fails the Render build even if Auto-Deploy is still on. |
+Render can natively wait for GitHub check runs before deploying:
 
-#### Turn off auto-deploy from Git (required for layer 1)
+1. Render service → **Settings** → **Build & Deploy**
+2. Set **Auto-Deploy** to **After CI Checks Pass** (not “On Commit”)
+3. Keep the build command that runs tests (safety net):
 
-**Render**
+   `npm ci && npm test && npm run typecheck`
 
-1. Service → **Settings** → **Build & Deploy**
-2. Set **Auto-Deploy** to **No**
-3. **Settings** → **Deploy Hook** → create a hook → copy the URL  
-4. GitHub repo → **Settings** → **Secrets and variables** → **Actions** → add:
-   - `RENDER_DEPLOY_HOOK_URL` = that hook URL
+**How Render treats checks**
 
-**Vercel**
+| Situation | Render deploys? |
+| --------- | --------------- |
+| All GitHub checks **success** / **neutral** / **skipped** | Yes |
+| **Any** check **fails** | No |
+| **Zero** checks detected for the commit | No |
 
-1. Project → **Settings** → **Git**
-2. Disable **Production** auto-deploy from the `main` branch (or disconnect Git deploy for production and use the token flow below)
-3. Create a Vercel token (Account → Tokens)
-4. Project → **Settings** → **General** → copy **Project ID**; team/org ID from the team URL or `vercel whoami` / project settings
-5. GitHub Actions secrets:
+Your Actions workflow jobs (`Server unit tests + typecheck`, `Client production build`, `Playwright E2E`, etc.) appear as checks on the commit. If server tests fail, Render will **not** start that deploy.
+
+**Do not also use a deploy hook for the same service** while Auto-Deploy is “After CI Checks Pass” — you can get two deploys (Render’s wait-for-CI *and* the hook). Prefer the dashboard option alone for the API.
+
+Optional extra: keep the Actions deploy job’s `RENDER_DEPLOY_HOOK_URL` **unset** so only Render’s native gate runs.
+
+#### Vercel (client): wait for CI via Actions
+
+Vercel does not use the same “After CI Checks Pass” control as Render for all setups. Recommended:
+
+1. Project → **Settings** → **Git** → turn **off Production auto-deploy** from `main` (or don’t deploy production on every push)
+2. Add GitHub Actions secrets:
    - `VERCEL_TOKEN`
    - `VERCEL_ORG_ID`
    - `VERCEL_PROJECT_ID`
+3. On green CI, the **Deploy production (green CI only)** job runs `vercel build` + `vercel deploy --prod`
 
-Optional: create a GitHub Environment named **`production`** (used by the deploy job) and restrict who can approve if you want manual approval.
+Until those secrets exist, CI can still go green while Vercel only deploys if Git auto-deploy is still enabled (which is **not** gated by CI).
 
-#### What happens on each push to `main`
+#### What happens on each push to `main` (recommended setup)
 
 ```text
 push to main
-  → CI: tests + typecheck + client build + e2e
-       ├─ any job red  → deploy job skipped → no production deploy from Actions
-       └─ all green    → deploy job
-            ├─ POST Render deploy hook (if secret set)
-            └─ vercel build + deploy --prod (if Vercel secrets set)
+  → GitHub Actions CI jobs run (tests, typecheck, client build, e2e)
+       ├─ any job red
+       │    → Render (After CI Checks Pass): no deploy
+       │    → Actions deploy job: skipped
+       └─ all green
+            → Render: auto-deploys that commit
+            → Actions: deploys Vercel prod (if secrets set)
 ```
 
-Pull requests run CI only (no production deploy).
-
-If CI is green but deploy secrets are missing, Actions prints a warning and does not fail the workflow — configure secrets so production updates keep flowing.
+Pull requests run CI only (no production deploy from the deploy job).
 
 #### Checklist (gated deploy)
 
-- [ ] Render **Auto-Deploy = No**
-- [ ] `RENDER_DEPLOY_HOOK_URL` secret set
-- [ ] Vercel production auto-deploy from Git off (or limited)
-- [ ] `VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID` secrets set
-- [ ] Latest Actions run on `main` shows **Deploy production (green CI only)** succeeding
-
+- [ ] Render **Auto-Deploy = After CI Checks Pass**
+- [ ] Render build command includes `npm test` + `npm run typecheck`
+- [ ] Vercel production not auto-deploying broken `main` without CI (prefer Actions + secrets)
+- [ ] `VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID` set if using Actions → Vercel
+- [ ] Leave `RENDER_DEPLOY_HOOK_URL` **empty** unless you intentionally use hook-only deploys (Auto-Deploy **No**)
 ---
 
 ### 5d — $0 deploy checklist
