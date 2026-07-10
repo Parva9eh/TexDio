@@ -371,41 +371,76 @@ Your Actions workflow jobs (`Server unit tests + typecheck`, `Client production 
 
 Optional extra: keep the Actions deploy job’s `RENDER_DEPLOY_HOOK_URL` **unset** so only Render’s native gate runs.
 
-#### Vercel (client): wait for CI via Actions
+#### Vercel (client): **Deployment Checks** (preferred — same idea as Render)
 
-Vercel does not use the same “After CI Checks Pass” control as Render for all setups. Recommended:
+Vercel’s native gate is **[Deployment Checks](https://vercel.com/docs/deployment-checks)** (not labeled “After CI Checks Pass”, but the same outcome for production).
 
-1. Project → **Settings** → **Git** → turn **off Production auto-deploy** from `main` (or don’t deploy production on every push)
-2. Add GitHub Actions secrets:
-   - `VERCEL_TOKEN`
-   - `VERCEL_ORG_ID`
-   - `VERCEL_PROJECT_ID`
+With GitHub connected:
+
+1. Vercel still **builds** a production deployment when you push to `main`
+2. It **does not assign that build to your production domain** until selected GitHub checks pass
+3. If CI fails, production keeps serving the last good deployment
+
+**Configure (dashboard)**
+
+1. Project → **Settings** → **Build and Deployment** → **Deployment Checks**
+2. **Add Checks** → provider **GitHub**
+3. Require the Actions jobs from this repo’s **CI** workflow, for example:
+   - `Server unit tests + typecheck`
+   - `Client production build`
+   - `Playwright E2E (mocked API)`
+4. **Do not** require **`Deploy production (green CI only)`** as a Deployment Check — that job is only for the optional Actions→Vercel CLI path and would create a circular wait if selected.
+5. Under **Settings** → **Environments** → **Production**, keep automatic aliasing / production promotion enabled so Vercel can promote once checks pass.
+
+**Prerequisites**
+
+- Project linked to this GitHub repo (Vercel for GitHub)
+- Workflows on `push` to `main` (already true for `.github/workflows/ci.yml`)
+- Job **names** in the workflow must match what you select in Deployment Checks (renaming a job means updating the check list)
+
+**What this does *not* do**
+
+- It does **not** cancel the Vercel **build** when CI is red — it only blocks **promotion to production domains**. A failed commit may still show a non-promoted production build in the Vercel UI.
+- Preview deployments for PRs are separate; gate those with PR CI if needed.
+
+#### Vercel alternative: deploy only from GitHub Actions
+
+Use this if you want **no** Vercel production build until CI is green (stricter than Deployment Checks):
+
+1. Project → **Settings** → **Git** → disable **Production** auto-deploy from `main`
+2. GitHub Actions secrets: `VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID`
 3. On green CI, the **Deploy production (green CI only)** job runs `vercel build` + `vercel deploy --prod`
 
-Until those secrets exist, CI can still go green while Vercel only deploys if Git auto-deploy is still enabled (which is **not** gated by CI).
+If Git auto-deploy is still **on** and Deployment Checks are **not** configured, the client **still ships on every push** and is **not** gated by CI.
 
 #### What happens on each push to `main` (recommended setup)
 
 ```text
 push to main
-  → GitHub Actions CI jobs run (tests, typecheck, client build, e2e)
-       ├─ any job red
-       │    → Render (After CI Checks Pass): no deploy
-       │    → Actions deploy job: skipped
-       └─ all green
-            → Render: auto-deploys that commit
-            → Actions: deploys Vercel prod (if secrets set)
+  → GitHub Actions: tests + typecheck + client build + e2e
+  → Vercel: starts production build (Git integration)
+  → Render: waits for GitHub checks (After CI Checks Pass)
+
+  any CI job red
+    → Render: no deploy
+    → Vercel: build may finish but is NOT promoted to production domains
+      (with Deployment Checks configured)
+
+  all CI green
+    → Render: deploys that commit
+    → Vercel: promotes the production deployment to your domain(s)
 ```
 
-Pull requests run CI only (no production deploy from the deploy job).
+Pull requests run CI only (Actions deploy job does not run for PRs).
 
 #### Checklist (gated deploy)
 
 - [ ] Render **Auto-Deploy = After CI Checks Pass**
 - [ ] Render build command includes `npm test` + `npm run typecheck`
-- [ ] Vercel production not auto-deploying broken `main` without CI (prefer Actions + secrets)
-- [ ] `VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID` set if using Actions → Vercel
-- [ ] Leave `RENDER_DEPLOY_HOOK_URL` **empty** unless you intentionally use hook-only deploys (Auto-Deploy **No**)
+- [ ] Vercel **Deployment Checks** require the CI jobs above (preferred for client)
+- [ ] Or: Vercel production Git auto-deploy off + `VERCEL_*` secrets for Actions deploy
+- [ ] Leave `RENDER_DEPLOY_HOOK_URL` **empty** unless Auto-Deploy is fully **No** and you use hooks on purpose
+
 ---
 
 ### 5d — $0 deploy checklist
