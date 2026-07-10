@@ -1,4 +1,4 @@
-import logo from "../assets/icons/texdio.svg";
+import logo from "../assets/icons/texdio-logo.svg";
 import { useTheme } from "../utils/theme.jsx";
 
 export default function Header({ onPrivacyClick }) {

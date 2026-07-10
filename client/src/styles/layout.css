@@ -22,9 +22,11 @@
 }
 
 .header__logo {
+  width: clamp(36px, 9vw, 44px);
   height: clamp(36px, 9vw, 44px);
-  width: auto;
   flex-shrink: 0;
+  display: block;
+  border-radius: 50%;
 }
 
 .header__title {

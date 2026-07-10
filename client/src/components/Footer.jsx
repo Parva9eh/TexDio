@@ -1,4 +1,4 @@
-import logo from "../assets/icons/texdio.svg";
+import logo from "../assets/icons/texdio-logo.svg";
 import { VOICE_PREVIEW_SRC } from "../config/voicePreview.js";
 import AudioPlayer from "./AudioPlayer.jsx";
 

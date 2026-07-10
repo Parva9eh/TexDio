@@ -44,8 +44,11 @@ const faviconSvg = `<?xml version="1.0" encoding="UTF-8"?>
 </svg>
 `;
 
+// Same circular badge for favicon + in-app logo (Header / Footer)
 const faviconSvgPath = join(publicDir, "favicon.svg");
+const logoSvgPath = join(root, "src/assets/icons/texdio-logo.svg");
 writeFileSync(faviconSvgPath, faviconSvg);
+writeFileSync(logoSvgPath, faviconSvg);
 
 const svgBuffer = readFileSync(faviconSvgPath);
 
@@ -138,9 +141,10 @@ writeFileSync(join(publicDir, "apple-touch-icon.png"), applePng);
 
 console.log(
   [
-    "Generated circular favicons (navy disc + original mark):",
+    "Generated circular badge (navy disc + original mark):",
     `  disc r=${DISC_RADIUS}  mark scale=${MARK_SCALE}  bg=${BG}`,
     `  favicon.svg          ${faviconSvg.length} bytes`,
+    `  texdio-logo.svg      (Header / Footer)`,
     `  favicon.ico          ${icoBuffer.length} bytes (PNG ${icoSizes.join("/")})`,
     `  favicon-32.png       ${png32.length} bytes`,
     `  apple-touch-icon.png ${applePng.length} bytes`,
