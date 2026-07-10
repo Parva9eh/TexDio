@@ -1,4 +1,4 @@
-import { useReducer, useEffect, useMemo, useRef, useCallback } from "react";
+import { useReducer, useEffect, useMemo, useRef, useCallback, useState } from "react";
 import {
   translateJob,
   generateSpeech,
@@ -7,12 +7,7 @@ import {
   previewVoice,
   pronounceWord,
   createShareLink,
-  getAudioUrl,
-  getTextDownloadUrl,
-  getBundleDownloadUrl,
-  getSrtDownloadUrl,
-  getEpubDownloadUrl,
-  getJobImageUrl,
+  getSignedMediaUrl,
 } from "../api/client.js";
 import {
   VOICE_PREVIEW_SRC,
@@ -44,11 +39,6 @@ function countStats(text) {
 
 function revokeIfBlob(url) {
   if (url && String(url).startsWith("blob:")) URL.revokeObjectURL(url);
-}
-
-function appendQuery(url, key, value) {
-  const sep = url.includes("?") ? "&" : "?";
-  return `${url}${sep}${key}=${encodeURIComponent(value)}`;
 }
 
 function initFromJob(job) {
@@ -249,6 +239,14 @@ export function useJobWorkspace({
   onClearStatus,
 }) {
   const [state, dispatch] = useReducer(reducer, initialJob, initFromJob);
+  const [imageSrc, setImageSrc] = useState(null);
+  const [exportLinks, setExportLinks] = useState({
+    text: "#",
+    audio: "#",
+    srt: "#",
+    epub: "#",
+    all: "#",
+  });
   const generateRef = useRef(null);
   const stateRef = useRef(state);
   stateRef.current = state;
@@ -578,17 +576,57 @@ export function useJobWorkspace({
       ? "Text added manually — language detection may be limited."
       : "Language detection unavailable for this image.";
 
-  const imageSrc = state.job.hasImage
-    ? appendQuery(getJobImageUrl(state.job.id), "t", state.job.updatedAt ?? "")
-    : null;
+  // Short-lived signed media URLs (no raw owner token in query strings)
+  useEffect(() => {
+    let cancelled = false;
+    const jobId = state.job.id;
 
-  const exportLinks = {
-    text: getTextDownloadUrl(state.job.id),
-    audio: appendQuery(getAudioUrl(state.job.id), "t", state.audioKey),
-    srt: getSrtDownloadUrl(state.job.id),
-    epub: getEpubDownloadUrl(state.job.id),
-    all: getBundleDownloadUrl(state.job.id),
-  };
+    async function refreshSignedUrls() {
+      const [text, audio, srt, epub, all, image] = await Promise.all([
+        getSignedMediaUrl(jobId, "text"),
+        getSignedMediaUrl(jobId, "audio"),
+        getSignedMediaUrl(jobId, "srt"),
+        getSignedMediaUrl(jobId, "epub"),
+        getSignedMediaUrl(jobId, "bundle"),
+        state.job.hasImage ? getSignedMediaUrl(jobId, "image") : Promise.resolve(null),
+      ]);
+
+      if (cancelled) return;
+
+      setExportLinks({
+        text: text ?? "#",
+        audio: audio ? `${audio}&t=${state.audioKey}` : "#",
+        srt: srt ?? "#",
+        epub: epub ?? "#",
+        all: all ?? "#",
+      });
+      setImageSrc(
+        image
+          ? `${image}&t=${encodeURIComponent(state.job.updatedAt ?? "")}`
+          : null
+      );
+    }
+
+    refreshSignedUrls().catch(() => {
+      if (!cancelled) {
+        setExportLinks({ text: "#", audio: "#", srt: "#", epub: "#", all: "#" });
+        setImageSrc(null);
+      }
+    });
+
+    // Refresh signatures before the 1-hour expiry while the tab stays open
+    const refreshTimer = setInterval(refreshSignedUrls, 45 * 60 * 1000);
+    return () => {
+      cancelled = true;
+      clearInterval(refreshTimer);
+    };
+  }, [
+    state.job.id,
+    state.job.hasImage,
+    state.job.updatedAt,
+    state.audioKey,
+    state.audioGenerated,
+  ]);
 
   return {
     state,

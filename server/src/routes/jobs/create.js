@@ -16,7 +16,9 @@ import { createRateLimiter } from "../../middleware/rateLimit.js";
 import { demoConfig } from "../../config/demo.js";
 import { assertSafeImageUrl } from "../../utils/urlSafety.js";
 import { assertTextWithinLimit } from "../../utils/textLimits.js";
+import { assertAllowedImageUpload } from "../../utils/uploadValidation.js";
 import { publicJobWithOwner } from "../../utils/publicJob.js";
+import { setOwnerCookie } from "../../utils/ownerCookie.js";
 
 const router = Router();
 const HOUR = 60 * 60 * 1000;
@@ -71,6 +73,7 @@ router.post(
     }
 
     const file = req.files.file;
+    assertAllowedImageUpload(file);
     const safeName =
       path.basename(file.name || "upload.jpg").replace(/[^\w.\-()+ ]/g, "_") ||
       "upload.jpg";
@@ -101,6 +104,7 @@ router.post(
         safeName
       );
       const updated = await completeOcrJob(job.id, ocrResult, displayFileName);
+      setOwnerCookie(res, updated.id, updated.ownerToken);
       res.status(201).json(publicJobWithOwner(updated));
     } catch (err) {
       await updateJob(job.id, {
@@ -137,6 +141,7 @@ router.post(
       detectedLanguage,
     });
 
+    setOwnerCookie(res, updated.id, updated.ownerToken);
     res.status(201).json(publicJobWithOwner(updated));
   })
 );
@@ -165,6 +170,7 @@ router.post(
     try {
       const ocrResult = await extractTextFromUrl(safeUrl);
       const updated = await completeOcrJob(job.id, ocrResult);
+      setOwnerCookie(res, updated.id, updated.ownerToken);
       res.status(201).json(publicJobWithOwner(updated));
     } catch (err) {
       await updateJob(job.id, {

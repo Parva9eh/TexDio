@@ -1,5 +1,6 @@
 import { API_BASE } from "../config/api.js";
 import { getOwnerToken, setOwnerToken } from "../utils/session.js";
+import { withSignedQuery } from "../utils/signedUrl.js";
 
 function buildApiError(response, data) {
   if (data?.error) return data.error;
@@ -34,13 +35,6 @@ function ownerHeaders(jobId, extra = {}) {
   return { ...extra, "X-Job-Owner-Token": token };
 }
 
-function withOwnerQuery(url, jobId) {
-  const token = getOwnerToken(jobId);
-  if (!token) return url;
-  const sep = url.includes("?") ? "&" : "?";
-  return `${url}${sep}ownerToken=${encodeURIComponent(token)}`;
-}
-
 function rememberOwner(job) {
   if (job?.id && job?.ownerToken) {
     setOwnerToken(job.id, job.ownerToken);
@@ -51,7 +45,10 @@ function rememberOwner(job) {
 async function request(path, options = {}) {
   let response;
   try {
-    response = await fetch(`${API_BASE}${path}`, options);
+    response = await fetch(`${API_BASE}${path}`, {
+      credentials: "include",
+      ...options,
+    });
   } catch {
     throw new Error(
       import.meta.env.PROD
@@ -72,7 +69,10 @@ async function request(path, options = {}) {
 async function requestBlob(path, options = {}) {
   let response;
   try {
-    response = await fetch(`${API_BASE}${path}`, options);
+    response = await fetch(`${API_BASE}${path}`, {
+      credentials: "include",
+      ...options,
+    });
   } catch {
     throw new Error(
       import.meta.env.PROD
@@ -91,7 +91,9 @@ async function requestBlob(path, options = {}) {
 
 export async function getHealth() {
   try {
-    const response = await fetch(`${API_BASE}/health`);
+    const response = await fetch(`${API_BASE}/health`, {
+      credentials: "include",
+    });
     if (response.status === 404) return { demoMode: false };
     const data = await response.json().catch(() => null);
     if (!response.ok) return { demoMode: false };
@@ -181,28 +183,44 @@ export async function previewVoice(id, voice, language) {
   return response.blob();
 }
 
+/** Base media path without auth (pair with withSignedQuery). */
 export function getAudioUrl(id) {
-  return withOwnerQuery(`${API_BASE}/jobs/${id}/audio`, id);
+  return `${API_BASE}/jobs/${id}/audio`;
 }
 
 export function getTextDownloadUrl(id) {
-  return withOwnerQuery(`${API_BASE}/jobs/${id}/text/download`, id);
+  return `${API_BASE}/jobs/${id}/text/download`;
 }
 
 export function getBundleDownloadUrl(id) {
-  return withOwnerQuery(`${API_BASE}/jobs/${id}/download/all`, id);
+  return `${API_BASE}/jobs/${id}/download/all`;
 }
 
 export function getSrtDownloadUrl(id) {
-  return withOwnerQuery(`${API_BASE}/jobs/${id}/srt/download`, id);
+  return `${API_BASE}/jobs/${id}/srt/download`;
 }
 
 export function getEpubDownloadUrl(id) {
-  return withOwnerQuery(`${API_BASE}/jobs/${id}/epub/download`, id);
+  return `${API_BASE}/jobs/${id}/epub/download`;
 }
 
 export function getJobImageUrl(id) {
-  return withOwnerQuery(`${API_BASE}/jobs/${id}/image`, id);
+  return `${API_BASE}/jobs/${id}/image`;
+}
+
+/** Signed media/download URL for &lt;a href&gt; / &lt;img&gt; / &lt;audio&gt;. */
+export async function getSignedMediaUrl(id, resource) {
+  const bases = {
+    audio: getAudioUrl(id),
+    text: getTextDownloadUrl(id),
+    bundle: getBundleDownloadUrl(id),
+    srt: getSrtDownloadUrl(id),
+    epub: getEpubDownloadUrl(id),
+    image: getJobImageUrl(id),
+  };
+  const base = bases[resource];
+  if (!base) return null;
+  return withSignedQuery(base, id, resource);
 }
 
 export function createShareLink(id) {
