@@ -14,6 +14,7 @@ import {
   getVoicePreviewLabel,
 } from "../config/voicePreview.js";
 import { trackEvent } from "../utils/analytics.js";
+import { outputLocaleForJob } from "../utils/localeFromDetected.js";
 import { useJobMediaLinks } from "./useJobMediaLinks.js";
 
 export const Phase = {
@@ -49,10 +50,27 @@ function revokeIfBlob(url) {
   if (url && String(url).startsWith("blob:")) URL.revokeObjectURL(url);
 }
 
+/** Locales known at first paint (regions may still be loading). */
+const BOOTSTRAP_LOCALES = [
+  "en-US",
+  "en-CA",
+  "es-ES",
+  "fr-FR",
+  "de-DE",
+  "it-IT",
+  "pt-BR",
+  "zh-CN",
+  "ja-JP",
+  "ko-KR",
+  "ar-SA",
+  "fa-IR",
+];
+
 function initFromJob(job) {
   return {
     job,
-    language: "en-US",
+    // Match output language to OCR/translate detection (not always English)
+    language: outputLocaleForJob(job, BOOTSTRAP_LOCALES),
     voice: "",
     editableText: job?.text ?? "",
     textDirty: false,
@@ -85,8 +103,9 @@ function clearListenFields(state) {
 
 function reducer(state, action) {
   switch (action.type) {
-    case "SYNC_JOB":
-      return {
+    case "SYNC_JOB": {
+      const jobChanged = state.job?.id !== action.job?.id;
+      const next = {
         ...state,
         job: action.job,
         editableText: action.job.text ?? "",
@@ -94,6 +113,13 @@ function reducer(state, action) {
         audioGenerated: Boolean(action.job.audioReady),
         showConfidence: Boolean(action.job.ocrWords?.length),
       };
+      // New job → set output language from detection (keep manual choice on same job)
+      if (jobChanged && action.language) {
+        next.language = action.language;
+        next.voice = "";
+      }
+      return next;
+    }
 
     case "SET_JOB":
       return { ...state, job: action.job };
@@ -265,9 +291,32 @@ export function useJobWorkspace({
   const loading = state.phase !== Phase.IDLE;
   const isGeneratingFile = state.phase === Phase.SPEECH;
 
+  const languages = useMemo(() => {
+    const seen = new Set();
+    return regions.filter((r) => {
+      if (seen.has(r.locale)) return false;
+      seen.add(r.locale);
+      return true;
+    });
+  }, [regions]);
+
+  const localeOptions = useMemo(
+    () =>
+      languages.length > 0
+        ? languages.map((r) => r.locale)
+        : BOOTSTRAP_LOCALES,
+    [languages]
+  );
+
+  // Sync job fields; when the job id changes, also set output language from detection
   useEffect(() => {
-    dispatch({ type: "SYNC_JOB", job: initialJob });
-  }, [initialJob]);
+    if (!initialJob) return;
+    dispatch({
+      type: "SYNC_JOB",
+      job: initialJob,
+      language: outputLocaleForJob(initialJob, localeOptions),
+    });
+  }, [initialJob, localeOptions]);
 
   const displayStatus = state.localStatus ?? statusMessage;
   const stats = useMemo(
@@ -291,15 +340,6 @@ export function useJobWorkspace({
       revokeIfBlob(stateRef.current.previewBlobUrl);
     };
   }, []);
-
-  const languages = useMemo(() => {
-    const seen = new Set();
-    return regions.filter((r) => {
-      if (seen.has(r.locale)) return false;
-      seen.add(r.locale);
-      return true;
-    });
-  }, [regions]);
 
   const voices = useMemo(
     () => regions.filter((r) => r.locale === state.language),
@@ -569,8 +609,8 @@ export function useJobWorkspace({
     : null;
 
   const languageHint = state.job.detectedLanguageName
-    ? `Detected language: ${state.job.detectedLanguageName}`
-    : initialJob.sourceType === "paste"
+    ? `Detected language: ${state.job.detectedLanguageName} — output language set to match`
+    : state.job.sourceType === "paste"
       ? "Text added manually — language detection may be limited."
       : "Language detection unavailable for this image.";
 
