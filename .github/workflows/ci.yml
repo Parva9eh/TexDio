@@ -136,6 +136,8 @@ jobs:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
           VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
-          # Optional override if Vercel project env is wrong/missing (public API base)
-          VITE_API_URL: ${{ secrets.VITE_API_URL }}
+          # Public API base baked into the client at build time.
+          # Prefer GitHub secret if set; otherwise use the live Render service.
+          # (Vercel dashboard VITE_API_URL is still pulled, but CI wins when set.)
+          VITE_API_URL: ${{ secrets.VITE_API_URL != '' && secrets.VITE_API_URL || 'https://texdio.onrender.com/api' }}
         run: bash scripts/ci-deploy-vercel.sh
