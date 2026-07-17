@@ -1,8 +1,7 @@
 import crypto from "crypto";
 import { AppError } from "./errorHandler.js";
 import { PublicMessages } from "../utils/userErrors.js";
-import { getJob, getJobAsync, JobStatus } from "../store/jobStore.js";
-import { verifyDownloadAccess } from "../utils/signedUrl.js";
+import { getJob, JobStatus } from "../store/jobStore.js";
 import { readOwnerCookie } from "../utils/ownerCookie.js";
 
 function extractOwnerToken(req) {
@@ -21,31 +20,10 @@ function tokensMatch(expected, provided) {
   return crypto.timingSafeEqual(a, b);
 }
 
-function resourceFromRequest(req) {
-  const path = req.path || "";
-  if (path.endsWith("/audio") || path === "/audio") return "audio";
-  if (path.includes("/image")) return "image";
-  if (path.includes("/text/download")) return "text";
-  if (path.includes("/srt/download")) return "srt";
-  if (path.includes("/epub/download")) return "epub";
-  if (path.includes("/download/all")) return "bundle";
-  return null;
-}
-
-function hasValidSignedQuery(req, job) {
-  const resource = resourceFromRequest(req);
-  if (!resource) return false;
-  const { sig, exp } = req.query || {};
-  const qResource = req.query?.resource;
-  if (qResource && qResource !== resource) return false;
-  return verifyDownloadAccess(job.ownerToken, job.id, resource, exp, sig);
-}
-
 /**
- * Load job by :id; require owner via:
- * 1) X-Job-Owner-Token header
- * 2) HttpOnly owner cookie
- * 3) short-lived signed query (GET media only)
+ * Load job by :id.
+ * Owner auth (when owner=true): header OR HttpOnly cookie only.
+ * Media GETs rely on cookies (credentials); JSON APIs send the header.
  */
 export function requireJob({
   ready = false,
@@ -54,8 +32,7 @@ export function requireJob({
 } = {}) {
   return async (req, _res, next) => {
     try {
-      const job =
-        getJob(req.params.id) ?? (await getJobAsync(req.params.id));
+      const job = await getJob(req.params.id);
       if (!job) {
         throw new AppError(PublicMessages.JOB_NOT_FOUND, 404);
       }
@@ -63,11 +40,11 @@ export function requireJob({
       if (owner) {
         const headerToken = extractOwnerToken(req);
         const cookieToken = readOwnerCookie(req, job.id);
-        const headerOk = tokensMatch(job.ownerToken, headerToken);
-        const cookieOk = tokensMatch(job.ownerToken, cookieToken);
-        const signedOk = req.method === "GET" && hasValidSignedQuery(req, job);
+        const ok =
+          tokensMatch(job.ownerToken, headerToken) ||
+          tokensMatch(job.ownerToken, cookieToken);
 
-        if (!headerOk && !cookieOk && !signedOk) {
+        if (!ok) {
           throw new AppError(
             "You don't have access to this session. Please start over from this device.",
             403

@@ -3,11 +3,9 @@
  * API smoke test against a running server (default http://localhost:8080).
  *
  * Usage:
- *   node server/scripts/smoke.mjs
- *   API_BASE=http://localhost:8080/api node server/scripts/smoke.mjs
+ *   npm run smoke
+ *   API_BASE=http://localhost:8080/api npm run smoke
  */
-import crypto from "crypto";
-
 const API = (process.env.API_BASE || "http://localhost:8080/api").replace(
   /\/$/,
   ""
@@ -27,16 +25,12 @@ function fail(name, detail = "") {
 }
 
 async function json(path, opts = {}) {
-  const res = await fetch(`${API}${path}`, opts);
+  const res = await fetch(`${API}${path}`, {
+    credentials: "include",
+    ...opts,
+  });
   const body = await res.json().catch(() => null);
   return { res, body };
-}
-
-function sign(ownerToken, jobId, resource, exp) {
-  return crypto
-    .createHmac("sha256", ownerToken)
-    .update(`${jobId}:${resource}:${exp}`)
-    .digest("hex");
 }
 
 console.log(`=== TexDio smoke test (${API}) ===\n`);
@@ -64,7 +58,7 @@ let ownerToken;
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
-      text: "Smoke test sentence for TexDio signed downloads.",
+      text: "Smoke test sentence for TexDio owner cookie auth.",
     }),
   });
   jobId = body?.id;
@@ -92,24 +86,22 @@ let ownerToken;
   else fail("GET job with owner header", `status=${res.status}`);
 }
 
-// Auth: raw ownerToken query rejected
+// Auth: raw ownerToken query rejected (not a valid auth path)
 {
-  const { res } = await json(
-    `/jobs/${jobId}/text/download?ownerToken=${encodeURIComponent(ownerToken)}`
+  const res = await fetch(
+    `${API}/jobs/${jobId}/text/download?ownerToken=${encodeURIComponent(ownerToken)}`
   );
   if (res.status === 403) ok("Raw ownerToken query → 403");
   else fail("Raw ownerToken query still accepted", `status=${res.status}`);
 }
 
-// Auth: signed download query
+// Download with owner header (cookie auth is for browsers; smoke uses header)
 {
-  const exp = Date.now() + 60_000;
-  const sig = sign(ownerToken, jobId, "text", exp);
-  const res = await fetch(
-    `${API}/jobs/${jobId}/text/download?exp=${exp}&sig=${sig}&resource=text`
-  );
-  if (res.ok) ok("Signed text download → 200");
-  else fail("Signed text download", `status=${res.status}`);
+  const res = await fetch(`${API}/jobs/${jobId}/text/download`, {
+    headers: { "X-Job-Owner-Token": ownerToken },
+  });
+  if (res.ok) ok("Text download with owner header → 200");
+  else fail("Text download with owner header", `status=${res.status}`);
 }
 
 // Voice allowlist
@@ -137,7 +129,11 @@ let ownerToken;
     new Blob(["not-an-image"], { type: "text/plain" }),
     "notes.txt"
   );
-  const res = await fetch(`${API}/jobs`, { method: "POST", body: form });
+  const res = await fetch(`${API}/jobs`, {
+    method: "POST",
+    body: form,
+    credentials: "include",
+  });
   if (res.status === 400) ok("Non-image upload rejected");
   else fail("Non-image upload", `status=${res.status}`);
 }

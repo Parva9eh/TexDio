@@ -1,6 +1,5 @@
 import { API_BASE } from "../config/api.js";
 import { getOwnerToken, setOwnerToken } from "../utils/session.js";
-import { withSignedQuery } from "../utils/signedUrl.js";
 
 function buildApiError(response, data) {
   if (data?.error) return data.error;
@@ -10,7 +9,10 @@ function buildApiError(response, data) {
       return "The TexDio API was not found. Set VITE_API_URL to your Render URL including /api (e.g. https://YOUR-API.onrender.com/api), then redeploy Vercel.";
     }
     if (response.status === 403) {
-      return data?.error ?? "You don't have access to this session. Please start over.";
+      return (
+        data?.error ??
+        "You don't have access to this session. Please start over."
+      );
     }
     if (response.status >= 500) {
       return "The TexDio API is unavailable. Verify the backend is running and Azure keys are set.";
@@ -29,6 +31,7 @@ function buildApiError(response, data) {
   return "Something went wrong. Please try again.";
 }
 
+/** Header fallback when cookie is missing (API tools, restored sessions). */
 function ownerHeaders(jobId, extra = {}) {
   const token = getOwnerToken(jobId);
   if (!token) return { ...extra };
@@ -40,6 +43,12 @@ function rememberOwner(job) {
     setOwnerToken(job.id, job.ownerToken);
   }
   return job;
+}
+
+function appendCacheBust(url, key, value) {
+  if (value == null || value === "") return url;
+  const sep = url.includes("?") ? "&" : "?";
+  return `${url}${sep}${key}=${encodeURIComponent(String(value))}`;
 }
 
 async function request(path, options = {}) {
@@ -183,9 +192,12 @@ export async function previewVoice(id, voice, language) {
   return response.blob();
 }
 
-/** Base media path without auth (pair with withSignedQuery). */
-export function getAudioUrl(id) {
-  return `${API_BASE}/jobs/${id}/audio`;
+/**
+ * Media/download URLs rely on HttpOnly owner cookies (credentials on same API host).
+ * Optional cache-bust query is not auth.
+ */
+export function getAudioUrl(id, cacheKey) {
+  return appendCacheBust(`${API_BASE}/jobs/${id}/audio`, "t", cacheKey);
 }
 
 export function getTextDownloadUrl(id) {
@@ -204,23 +216,8 @@ export function getEpubDownloadUrl(id) {
   return `${API_BASE}/jobs/${id}/epub/download`;
 }
 
-export function getJobImageUrl(id) {
-  return `${API_BASE}/jobs/${id}/image`;
-}
-
-/** Signed media/download URL for &lt;a href&gt; / &lt;img&gt; / &lt;audio&gt;. */
-export async function getSignedMediaUrl(id, resource) {
-  const bases = {
-    audio: getAudioUrl(id),
-    text: getTextDownloadUrl(id),
-    bundle: getBundleDownloadUrl(id),
-    srt: getSrtDownloadUrl(id),
-    epub: getEpubDownloadUrl(id),
-    image: getJobImageUrl(id),
-  };
-  const base = bases[resource];
-  if (!base) return null;
-  return withSignedQuery(base, id, resource);
+export function getJobImageUrl(id, cacheKey) {
+  return appendCacheBust(`${API_BASE}/jobs/${id}/image`, "t", cacheKey);
 }
 
 export function createShareLink(id) {
