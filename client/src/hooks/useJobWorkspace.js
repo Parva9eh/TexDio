@@ -34,8 +34,18 @@ const PHASE_STATUS_LABEL = {
   [Phase.SPEECH]: "Generating audio…",
 };
 
-function isEnglishLocale(locale) {
-  return locale.toLowerCase().startsWith("en");
+function languagePrimary(code) {
+  return (code || "").toLowerCase().split("-")[0];
+}
+
+/** True when output locale is the same language as OCR/detection (no translation needed). */
+function isSourceLanguage(locale, detectedLanguage) {
+  const target = languagePrimary(locale);
+  if (!target) return false;
+  const detected = languagePrimary(detectedLanguage);
+  if (detected) return detected === target;
+  // No detection: treat English as the default source language
+  return target === "en";
 }
 
 function countStats(text) {
@@ -158,7 +168,8 @@ function reducer(state, action) {
         ...clearListenFields(state),
       };
 
-    case "ENGLISH_RESET":
+    /** Restore original job text (output language matches detected source). */
+    case "SOURCE_RESET":
       return {
         ...state,
         job: {
@@ -434,8 +445,13 @@ export function useJobWorkspace({
     try {
       const savedJob = await saveTextIfDirty();
 
-      if (isEnglishLocale(newLang)) {
-        dispatch({ type: "ENGLISH_RESET", text: savedJob.text ?? "" });
+      // Output matches detected source (e.g. French OCR + French) → show original.
+      // Any other target — including English from French — must translate.
+      if (isSourceLanguage(newLang, savedJob.detectedLanguage)) {
+        dispatch({
+          type: "SOURCE_RESET",
+          text: savedJob.text ?? "",
+        });
       } else {
         const updated = await translateJob(savedJob.id, newLang);
         dispatch({
@@ -525,7 +541,8 @@ export function useJobWorkspace({
     dispatch({ type: "SET_PHASE", phase: Phase.SAVING });
     try {
       const savedJob = await saveTextIfDirty();
-      if (!isEnglishLocale(state.language)) {
+      // Re-translate when output language differs from the source text language
+      if (!isSourceLanguage(state.language, savedJob.detectedLanguage)) {
         dispatch({ type: "SET_PHASE", phase: Phase.TRANSLATING });
         const updated = await translateJob(savedJob.id, state.language);
         dispatch({

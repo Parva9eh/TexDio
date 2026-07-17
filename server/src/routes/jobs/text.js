@@ -79,6 +79,23 @@ router.post(
       job.text ?? (await readJobText(job.id)),
       "text"
     );
+
+    const targetPrimary = String(language).toLowerCase().split("-")[0];
+    const detectedPrimary = (job.detectedLanguage || "")
+      .toLowerCase()
+      .split("-")[0];
+
+    // Same language as source — clear any prior translation and return original
+    if (detectedPrimary && detectedPrimary === targetPrimary) {
+      await clearSpeechCache(job.id);
+      const updated = await updateJob(job.id, {
+        translatedText: null,
+        targetLanguage: null,
+        audioReady: false,
+      });
+      return res.json(publicJob(updated));
+    }
+
     const translated = await translateText(sourceText, language);
     await writeJobText(job.id, translated, "translated.txt");
     await clearSpeechCache(job.id);
