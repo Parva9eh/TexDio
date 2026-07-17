@@ -711,6 +711,17 @@ Render `CLIENT_URL` must include your exact Vercel URL. Add `https://*.vercel.ap
 
 `VITE_API_URL` on Vercel must be your Render URL ending in `/api`. Redeploy **Vercel** after changing it (build-time variable).
 
+### Production: HTTP 405 on `/jobs` or `/jobs/text`
+
+**405 Method Not Allowed** almost always means the browser POSTed to the **Vercel static site**, not the Render API.
+
+1. Vercel → Project → **Settings → Environment Variables** → Production:  
+   `VITE_API_URL` = `https://YOUR-API.onrender.com/api` (no trailing slash after `/api`)
+2. Redeploy the client (push to `main` so CI runs `scripts/ci-deploy-vercel.sh`, or deploy manually).  
+   The deploy script now **fails** if `VITE_API_URL` is missing or not absolute, and checks that the API host appears in the built JS.
+3. Hard-refresh the demo (or clear site data) so an old service-worker/shell is not reused.
+4. Confirm in DevTools → Network that create-job requests go to **`*.onrender.com`**, not `*.vercel.app`.
+
 ### Production: Upload very slow or times out
 
 Render Free spun down after 15 minutes idle. Wait ~1 minute and retry, or hit `/api/health` first to wake the service. This is normal on the free tier.

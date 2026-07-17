@@ -3,7 +3,12 @@ dist/
 build/
 .env
 .env.local
+.env.production
+.env.production.local
+client/.env.production
+client/.env.production.local
 server/.env
+.vercel/
 server/storage/jobs/
 server/storage/preview-cache/
 *.log
