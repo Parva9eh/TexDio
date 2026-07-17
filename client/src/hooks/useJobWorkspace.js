@@ -1,4 +1,4 @@
-import { useReducer, useEffect, useMemo, useRef, useCallback, useState } from "react";
+import { useReducer, useEffect, useMemo, useRef, useCallback } from "react";
 import {
   translateJob,
   generateSpeech,
@@ -7,7 +7,6 @@ import {
   previewVoice,
   pronounceWord,
   createShareLink,
-  getSignedMediaUrl,
 } from "../api/client.js";
 import {
   VOICE_PREVIEW_SRC,
@@ -15,6 +14,7 @@ import {
   getVoicePreviewLabel,
 } from "../config/voicePreview.js";
 import { trackEvent } from "../utils/analytics.js";
+import { useJobMediaLinks } from "./useJobMediaLinks.js";
 
 export const Phase = {
   IDLE: "idle",
@@ -23,6 +23,14 @@ export const Phase = {
   PREVIEW: "preview",
   LISTEN: "listen",
   SPEECH: "speech",
+};
+
+const PHASE_STATUS_LABEL = {
+  [Phase.TRANSLATING]: "Translating text…",
+  [Phase.PREVIEW]: "Loading voice preview…",
+  [Phase.LISTEN]: "Preparing audio for your text…",
+  [Phase.SAVING]: "Saving your edits…",
+  [Phase.SPEECH]: "Generating audio…",
 };
 
 function isEnglishLocale(locale) {
@@ -239,17 +247,12 @@ export function useJobWorkspace({
   onClearStatus,
 }) {
   const [state, dispatch] = useReducer(reducer, initialJob, initFromJob);
-  const [imageSrc, setImageSrc] = useState(null);
-  const [exportLinks, setExportLinks] = useState({
-    text: "#",
-    audio: "#",
-    srt: "#",
-    epub: "#",
-    all: "#",
-  });
   const generateRef = useRef(null);
   const stateRef = useRef(state);
   stateRef.current = state;
+  const { imageSrc, exportLinks } = useJobMediaLinks(state.job, {
+    audioKey: state.audioKey,
+  });
 
   const voicePreviewApiEnabled = demoLimits
     ? demoLimits.voicePreviewApi !== false
@@ -557,76 +560,19 @@ export function useJobWorkspace({
   }
 
   const topLoadingMessage =
-    state.phase === Phase.TRANSLATING
-      ? "Translating text…"
-      : state.phase === Phase.PREVIEW
-        ? "Loading voice preview…"
-        : state.phase === Phase.LISTEN
-          ? "Preparing audio for your text…"
-          : state.phase === Phase.SAVING
-            ? "Saving your edits…"
-            : null;
+    !isGeneratingFile && state.phase !== Phase.IDLE
+      ? (PHASE_STATUS_LABEL[state.phase] ?? null)
+      : null;
 
-  const generateLoadingMessage =
-    state.phase === Phase.SPEECH ? "Generating audio…" : null;
+  const generateLoadingMessage = isGeneratingFile
+    ? PHASE_STATUS_LABEL[Phase.SPEECH]
+    : null;
 
   const languageHint = state.job.detectedLanguageName
     ? `Detected language: ${state.job.detectedLanguageName}`
     : initialJob.sourceType === "paste"
       ? "Text added manually — language detection may be limited."
       : "Language detection unavailable for this image.";
-
-  // Short-lived signed media URLs (no raw owner token in query strings)
-  useEffect(() => {
-    let cancelled = false;
-    const jobId = state.job.id;
-
-    async function refreshSignedUrls() {
-      const [text, audio, srt, epub, all, image] = await Promise.all([
-        getSignedMediaUrl(jobId, "text"),
-        getSignedMediaUrl(jobId, "audio"),
-        getSignedMediaUrl(jobId, "srt"),
-        getSignedMediaUrl(jobId, "epub"),
-        getSignedMediaUrl(jobId, "bundle"),
-        state.job.hasImage ? getSignedMediaUrl(jobId, "image") : Promise.resolve(null),
-      ]);
-
-      if (cancelled) return;
-
-      setExportLinks({
-        text: text ?? "#",
-        audio: audio ? `${audio}&t=${state.audioKey}` : "#",
-        srt: srt ?? "#",
-        epub: epub ?? "#",
-        all: all ?? "#",
-      });
-      setImageSrc(
-        image
-          ? `${image}&t=${encodeURIComponent(state.job.updatedAt ?? "")}`
-          : null
-      );
-    }
-
-    refreshSignedUrls().catch(() => {
-      if (!cancelled) {
-        setExportLinks({ text: "#", audio: "#", srt: "#", epub: "#", all: "#" });
-        setImageSrc(null);
-      }
-    });
-
-    // Refresh signatures before the 1-hour expiry while the tab stays open
-    const refreshTimer = setInterval(refreshSignedUrls, 45 * 60 * 1000);
-    return () => {
-      cancelled = true;
-      clearInterval(refreshTimer);
-    };
-  }, [
-    state.job.id,
-    state.job.hasImage,
-    state.job.updatedAt,
-    state.audioKey,
-    state.audioGenerated,
-  ]);
 
   return {
     state,
