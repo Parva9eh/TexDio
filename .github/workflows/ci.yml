@@ -136,4 +136,6 @@ jobs:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
           VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+          # Optional override if Vercel project env is wrong/missing (public API base)
+          VITE_API_URL: ${{ secrets.VITE_API_URL }}
         run: bash scripts/ci-deploy-vercel.sh
