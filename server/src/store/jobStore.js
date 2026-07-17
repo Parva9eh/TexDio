@@ -33,49 +33,55 @@ function metaPath(jobId) {
   return path.join(STORAGE_ROOT, jobId, META_FILE);
 }
 
-/** Persist job metadata so restarts can restore sessions. */
 async function persistJob(job) {
   try {
     const dir = await ensureJobDir(job.id);
     await fs.writeFile(
       path.join(dir, META_FILE),
-      JSON.stringify(job, null, 0),
+      JSON.stringify(job),
       "utf8"
     );
   } catch (err) {
     console.error("Failed to persist job metadata:", err.message);
   }
 
-  // Optional multi-instance index when Redis is available (disk files still primary)
+  // Optional multi-instance index (disk files remain source of truth for blobs)
   try {
     const redis = await getRedis();
-    if (redis) {
-      const ttlSec = Math.max(60, demoConfig.jobTtlHours * 3600);
-      await redis.set(`texdio:job:${job.id}`, JSON.stringify(job), {
-        EX: ttlSec,
-      });
-      if (job.shareToken) {
-        await redis.set(`texdio:share:${job.shareToken}`, job.id, {
-          EX: ttlSec,
-        });
-      }
+    if (!redis) return;
+    const ttlSec = Math.max(60, demoConfig.jobTtlHours * 3600);
+    await redis.set(`texdio:job:${job.id}`, JSON.stringify(job), { EX: ttlSec });
+    if (job.shareToken) {
+      await redis.set(`texdio:share:${job.shareToken}`, job.id, { EX: ttlSec });
     }
   } catch {
     // ignore redis index failures
   }
 }
 
+async function hydrateFromRedis(id) {
+  try {
+    const redis = await getRedis();
+    if (!redis) return null;
+    const raw = await redis.get(`texdio:job:${id}`);
+    if (!raw) return null;
+    const job = JSON.parse(raw);
+    jobs.set(id, job);
+    return job;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Load jobs from disk into memory (call once at server start).
- * Skips expired metadata.
  */
 export async function loadJobsFromDisk() {
   let loaded = 0;
   try {
     await fs.mkdir(STORAGE_ROOT, { recursive: true });
     const entries = await fs.readdir(STORAGE_ROOT, { withFileTypes: true });
-    const maxAgeMs = demoConfig.jobTtlHours * 60 * 60 * 1000;
-    const cutoff = Date.now() - maxAgeMs;
+    const cutoff = Date.now() - demoConfig.jobTtlHours * 60 * 60 * 1000;
 
     for (const entry of entries) {
       if (!entry.isDirectory()) continue;
@@ -87,17 +93,16 @@ export async function loadJobsFromDisk() {
 
         const updatedAt = Date.parse(job.updatedAt ?? job.createdAt);
         if (Number.isFinite(updatedAt) && updatedAt < cutoff) {
-          await fs.rm(path.join(STORAGE_ROOT, id), {
-            recursive: true,
-            force: true,
-          }).catch(() => {});
+          await fs
+            .rm(path.join(STORAGE_ROOT, id), { recursive: true, force: true })
+            .catch(() => {});
           continue;
         }
 
         jobs.set(id, job);
         loaded += 1;
       } catch {
-        // missing or corrupt meta — leave files for purge
+        // corrupt meta — leave for purge
       }
     }
   } catch (err) {
@@ -147,29 +152,13 @@ export async function createJob({ sourceType, sourceValue }) {
   return job;
 }
 
-export function getJob(id) {
-  return jobs.get(id) ?? null;
+/** Canonical job lookup: memory → optional Redis. */
+export async function getJob(id) {
+  return jobs.get(id) ?? (await hydrateFromRedis(id));
 }
 
-/** Async get — falls back to Redis index when this process has no in-memory copy. */
-export async function getJobAsync(id) {
-  const local = jobs.get(id);
-  if (local) return local;
-
-  try {
-    const redis = await getRedis();
-    if (!redis) return null;
-    const raw = await redis.get(`texdio:job:${id}`);
-    if (!raw) return null;
-    const job = JSON.parse(raw);
-    jobs.set(id, job);
-    return job;
-  } catch {
-    return null;
-  }
-}
-
-export function getJobByShareToken(token) {
+/** Canonical share lookup: memory → optional Redis. */
+export async function getJobByShareToken(token) {
   for (const job of jobs.values()) {
     if (job.shareToken !== token) continue;
     if (job.shareExpiresAt && new Date(job.shareExpiresAt) < new Date()) {
@@ -177,26 +166,25 @@ export function getJobByShareToken(token) {
     }
     return job;
   }
-  return null;
-}
-
-export async function getJobByShareTokenAsync(token) {
-  const local = getJobByShareToken(token);
-  if (local) return local;
 
   try {
     const redis = await getRedis();
     if (!redis) return null;
     const jobId = await redis.get(`texdio:share:${token}`);
     if (!jobId) return null;
-    return getJobAsync(jobId);
+    const job = await getJob(jobId);
+    if (!job || job.shareToken !== token) return null;
+    if (job.shareExpiresAt && new Date(job.shareExpiresAt) < new Date()) {
+      return null;
+    }
+    return job;
   } catch {
     return null;
   }
 }
 
 export async function updateJob(id, updates) {
-  const job = jobs.get(id);
+  const job = await getJob(id);
   if (!job) return null;
 
   const updated = {
@@ -223,8 +211,7 @@ export async function writeJobText(id, text, filename = "text.txt") {
 }
 
 export async function readJobText(id, filename = "text.txt") {
-  const filePath = path.join(STORAGE_ROOT, id, filename);
-  return fs.readFile(filePath, "utf8");
+  return fs.readFile(path.join(STORAGE_ROOT, id, filename), "utf8");
 }
 
 export function getAudioPath(id) {
@@ -240,7 +227,7 @@ export async function clearSpeechCache(id) {
   try {
     await fs.unlink(getSpeechCachePath(id));
   } catch {
-    // cache file may not exist
+    // missing cache is fine
   }
   return updateJob(id, { speechCacheKey: null });
 }
@@ -249,16 +236,24 @@ export async function purgeExpiredJobs(maxAgeHours = demoConfig.jobTtlHours) {
   const cutoff = Date.now() - maxAgeHours * 60 * 60 * 1000;
   let removed = 0;
 
-  for (const [id, job] of jobs.entries()) {
+  for (const [id, job] of [...jobs.entries()]) {
     const updatedAt = Date.parse(job.updatedAt ?? job.createdAt);
     if (!Number.isFinite(updatedAt) || updatedAt >= cutoff) continue;
 
     jobs.delete(id);
     removed += 1;
     await fs.rm(getJobDir(id), { recursive: true, force: true }).catch(() => {});
+    try {
+      const redis = await getRedis();
+      if (redis) {
+        await redis.del(`texdio:job:${id}`);
+        if (job.shareToken) await redis.del(`texdio:share:${job.shareToken}`);
+      }
+    } catch {
+      // ignore
+    }
   }
 
-  // Also remove orphan directories without in-memory jobs past TTL
   try {
     const entries = await fs.readdir(STORAGE_ROOT, { withFileTypes: true });
     for (const entry of entries) {
@@ -273,7 +268,7 @@ export async function purgeExpiredJobs(maxAgeHours = demoConfig.jobTtlHours) {
           removed += 1;
         }
       } catch {
-        // no meta — leave alone unless empty of interest
+        // leave alone
       }
     }
   } catch {

@@ -10,7 +10,7 @@ const router = Router();
 router.get(
   "/:token",
   asyncHandler(async (req, res) => {
-    const job = getJobByShareToken(req.params.token);
+    const job = await getJobByShareToken(req.params.token);
     if (!job) {
       throw new AppError("This share link is invalid or has expired.", 404);
     }
@@ -27,11 +27,11 @@ router.get(
   })
 );
 
-/** Public audio for shared links (bound to share token, not owner token). */
+/** Public audio for shared links (bound to share token, not owner credentials). */
 router.get(
   "/:token/audio",
   asyncHandler(async (req, res) => {
-    const job = getJobByShareToken(req.params.token);
+    const job = await getJobByShareToken(req.params.token);
     if (!job) {
       throw new AppError("This share link is invalid or has expired.", 404);
     }
