@@ -536,8 +536,8 @@ These protections are enabled on the server by default:
 | Control | Behavior |
 | ------- | -------- |
 | API keys | Only in `server/.env` — never in the client |
-| Job owner token | Created with each job; required on mutating APIs via `X-Job-Owner-Token`. |
-| Signed downloads | Media/export GET links use short-lived HMAC (`exp` + `sig`, ~1 hour) — not the raw owner token in the URL. |
+| Job owner token | Created with each job; returned in JSON and stored as HttpOnly cookie `texdio_own_<jobId>` |
+| Owner auth | JSON/mutating APIs: `X-Job-Owner-Token` header **or** owner cookie. Media/export GETs: same (browsers rely on cookie + `credentials: "include"`). No query-string secrets. |
 | Upload allowlist | Image extension + MIME check before OCR (JPEG, PNG, WebP, HEIC, BMP, TIFF, GIF). |
 | Voice / language allowlist | Speech routes accept only configured Azure neural voices and matching locales (SSML injection defense) |
 | Share token redaction | `shareToken` is returned only from `POST /api/jobs/:id/share`, never from job GET |
@@ -549,9 +549,19 @@ These protections are enabled on the server by default:
 
 ### Job access model
 
-Jobs are not multi-user accounts. Knowing a job UUID alone is **not** enough: mutating APIs require the **owner token** (header). Browser downloads use **signed query params** derived from that token so long-lived secrets stay out of URLs and server logs. Public **share** links use a separate short-lived `shareToken` and may stream shared audio via `GET /api/share/:token/audio`.
+Jobs are not multi-user accounts. Knowing a job UUID alone is **not** enough.
 
-Job metadata is written to `storage/jobs/<id>/job.json` and **restored on server restart** until TTL expiry. Rate limits remain **in-process** (fine for a single Render instance; use Redis/edge limits if you scale out).
+| Path | How ownership is proven |
+| ---- | ----------------------- |
+| JSON APIs (GET job, translate, speech, share, …) | `X-Job-Owner-Token` header and/or HttpOnly `texdio_own_<jobId>` cookie |
+| Media & export GETs (audio, image, text, SRT, EPUB, ZIP) | Same header or cookie — the SPA uses plain URLs so the browser sends the cookie |
+| Scripts / smoke / API tools | Prefer the `X-Job-Owner-Token` header (cookies are browser-oriented) |
+
+Raw `?ownerToken=` (or any HMAC `exp`/`sig` query) is **not** accepted. Long-lived secrets never appear in download URLs or server access logs as query params.
+
+Public **share** links use a separate short-lived `shareToken` and may stream shared audio via `GET /api/share/:token/audio`.
+
+Job metadata is written to `storage/jobs/<id>/job.json` and **restored on server restart** until TTL expiry. Rate limits are **in-process** by default; set `REDIS_URL` to share limits (and a job/share index) across instances.
 
 ### Smoke test
 
@@ -570,7 +580,7 @@ Without `REDIS_URL`, rate limits and job maps stay in-process (fine for a single
 
 ### Owner cookies
 
-Job creation sets an **HttpOnly** cookie `texdio_own_<jobId>` (in addition to returning `ownerToken` in JSON). The SPA uses `credentials: "include"`. For cross-site deploys (Vercel + Render), cookies use `SameSite=None; Secure` when `NODE_ENV=production` (override with `COOKIE_SECURE` / `COOKIE_SAMESITE`).
+Job creation sets an **HttpOnly** cookie `texdio_own_<jobId>` (and still returns `ownerToken` in JSON for header-based tools). The SPA uses `credentials: "include"`. For cross-site deploys (Vercel + Render), cookies use `SameSite=None; Secure` when `NODE_ENV=production` (override with `COOKIE_SECURE` / `COOKIE_SAMESITE`).
 
 ### TTS audio format
 

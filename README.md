@@ -168,7 +168,7 @@ TexDio/
 
 ## API overview
 
-Job endpoints require an **owner token** from job creation (`X-Job-Owner-Token` header, or `ownerToken` query for media/downloads).
+Job endpoints require ownership from job creation: **`X-Job-Owner-Token`** header for JSON APIs, and an **HttpOnly owner cookie** for browser media/downloads.
 
 | Method | Endpoint                         | Description                          |
 | ------ | -------------------------------- | ------------------------------------ |
