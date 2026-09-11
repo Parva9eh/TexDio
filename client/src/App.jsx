@@ -1,5 +1,6 @@
-import { useState, useEffect, useCallback, lazy, Suspense } from "react";
+import { useState, useEffect, useCallback, useRef, lazy, Suspense } from "react";
 import { getHealth, getRegions, getJob } from "./api/client.js";
+import { FALLBACK_REGIONS } from "./config/regions.js";
 import { saveSession, loadSession, clearSession } from "./utils/session.js";
 import { trackEvent } from "./utils/analytics.js";
 import Header from "./components/Header.jsx";
@@ -57,17 +58,22 @@ function getStepContent(step, hasJob) {
   };
 }
 
+function initialStep() {
+  const session = loadSession();
+  if (session?.step === 1 && !session.jobId) return 1;
+  return 0;
+}
+
 export default function App() {
-  const [step, setStep] = useState(0);
-  const [regions, setRegions] = useState([]);
+  const [step, setStep] = useState(initialStep);
+  const [regions, setRegions] = useState(FALLBACK_REGIONS);
   const [job, setJob] = useState(null);
   const [error, setError] = useState(null);
   const [errorRecovery, setErrorRecovery] = useState(null);
   const [success, setSuccess] = useState(null);
-  const [loadingRegions, setLoadingRegions] = useState(true);
-  const [restoringSession, setRestoringSession] = useState(true);
   const [privacyOpen, setPrivacyOpen] = useState(false);
   const [demoLimits, setDemoLimits] = useState(null);
+  const ignoreSessionRestoreRef = useRef(false);
 
   const handleError = useCallback((message, recovery = null) => {
     setError(message);
@@ -82,6 +88,7 @@ export default function App() {
   }, []);
 
   const handleReset = useCallback(() => {
+    ignoreSessionRestoreRef.current = true;
     setStep(0);
     setJob(null);
     setError(null);
@@ -102,22 +109,24 @@ export default function App() {
     });
 
     getRegions()
-      .then(setRegions)
-      .catch((err) => handleError(err.message))
-      .finally(() => setLoadingRegions(false));
+      .then((data) => {
+        if (Array.isArray(data) && data.length > 0) {
+          setRegions(data);
+        }
+      })
+      .catch((err) => handleError(err.message));
   }, [handleError]);
 
   useEffect(() => {
     const session = loadSession();
-    if (!session) {
-      setRestoringSession(false);
-      return;
-    }
+    if (!session) return undefined;
 
     if (session.jobId && session.ownerToken) {
       setOwnerToken(session.jobId, session.ownerToken);
+      let cancelled = false;
       getJob(session.jobId)
         .then((restoredJob) => {
+          if (cancelled || ignoreSessionRestoreRef.current) return;
           if (restoredJob.status === "ready") {
             setJob(restoredJob);
             setStep(session.step ?? 1);
@@ -128,21 +137,24 @@ export default function App() {
           }
         })
         .catch(() => {
+          if (cancelled || ignoreSessionRestoreRef.current) return;
           clearSession();
           clearOwnerTokens();
-        })
-        .finally(() => setRestoringSession(false));
-    } else if (session.step === 1 && !session.jobId) {
-      setStep(1);
-      trackEvent("session_resumed", { step: 1 });
-      setRestoringSession(false);
-    } else {
-      // Stale session without owner token cannot re-auth — clear it
-      if (session.jobId && !session.ownerToken) {
-        clearSession();
-      }
-      setRestoringSession(false);
+        });
+      return () => {
+        cancelled = true;
+      };
     }
+
+    if (session.step === 1 && !session.jobId) {
+      trackEvent("session_resumed", { step: 1 });
+      return undefined;
+    }
+
+    if (session.jobId && !session.ownerToken) {
+      clearSession();
+    }
+    return undefined;
   }, []);
 
   useEffect(() => {
@@ -166,6 +178,7 @@ export default function App() {
   }, []);
 
   function handleJobCreated(newJob) {
+    ignoreSessionRestoreRef.current = true;
     if (newJob?.id && newJob?.ownerToken) {
       setOwnerToken(newJob.id, newJob.ownerToken);
     }
@@ -181,6 +194,7 @@ export default function App() {
   }
 
   function handleStepClick(targetStep) {
+    ignoreSessionRestoreRef.current = true;
     setStep(targetStep);
     setError(null);
     setErrorRecovery(null);
@@ -194,20 +208,6 @@ export default function App() {
     }
     setError(null);
     setErrorRecovery(null);
-  }
-
-  if (loadingRegions || restoringSession) {
-    return (
-      <div className="app">
-        <Header onPrivacyClick={() => setPrivacyOpen(true)} />
-        <main className="main main--centered">
-          <div className="loading">
-            <div className="spinner" />
-            Loading…
-          </div>
-        </main>
-      </div>
-    );
   }
 
   const stepInfo = getStepContent(step, Boolean(job));

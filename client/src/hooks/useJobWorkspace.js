@@ -14,6 +14,7 @@ import {
   getVoicePreviewLabel,
 } from "../config/voicePreview.js";
 import { trackEvent } from "../utils/analytics.js";
+import { FALLBACK_LOCALES } from "../config/regions.js";
 import { outputLocaleForJob } from "../utils/localeFromDetected.js";
 import { useJobMediaLinks } from "./useJobMediaLinks.js";
 
@@ -60,27 +61,11 @@ function revokeIfBlob(url) {
   if (url && String(url).startsWith("blob:")) URL.revokeObjectURL(url);
 }
 
-/** Locales known at first paint (regions may still be loading). */
-const BOOTSTRAP_LOCALES = [
-  "en-US",
-  "en-CA",
-  "es-ES",
-  "fr-FR",
-  "de-DE",
-  "it-IT",
-  "pt-BR",
-  "zh-CN",
-  "ja-JP",
-  "ko-KR",
-  "ar-SA",
-  "fa-IR",
-];
-
 function initFromJob(job) {
   return {
     job,
     // Match output language to OCR/translate detection (not always English)
-    language: outputLocaleForJob(job, BOOTSTRAP_LOCALES),
+    language: outputLocaleForJob(job, FALLBACK_LOCALES),
     voice: "",
     editableText: job?.text ?? "",
     textDirty: false,
@@ -315,7 +300,7 @@ export function useJobWorkspace({
     () =>
       languages.length > 0
         ? languages.map((r) => r.locale)
-        : BOOTSTRAP_LOCALES,
+        : FALLBACK_LOCALES,
     [languages]
   );
 

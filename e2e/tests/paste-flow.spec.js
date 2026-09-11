@@ -152,3 +152,26 @@ test.describe("TexDio paste flow (mocked API)", () => {
   });
 });
 
+test.describe("TexDio first paint", () => {
+  test("shows the homepage without waiting for the API", async ({ page }) => {
+    const delayThenAbort = async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 15_000));
+      await route.abort();
+    };
+
+    await page.route("**/api/health", delayThenAbort);
+    await page.route("**/api/regions", delayThenAbort);
+    await page.route("**/api/jobs/**", delayThenAbort);
+
+    await page.goto("/");
+
+    await expect(
+      page.getByText("Turn images into text and audio")
+    ).toBeVisible({ timeout: 5_000 });
+    await expect(
+      page.getByRole("button", { name: /Try with sample image/i })
+    ).toBeVisible();
+    await expect(page.locator("main.main--centered")).toHaveCount(0);
+  });
+});
+
