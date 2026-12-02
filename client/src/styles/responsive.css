@@ -242,6 +242,7 @@
   }
 
   .text-editor__area--fill,
+  .monaco-text-editor--fill,
   .ocr-confidence-panel--fill {
     min-height: 180px;
   }

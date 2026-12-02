@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { createJobFromText } from "../api/client.js";
 import { trackEvent } from "../utils/analytics.js";
+import MonacoTextEditor from "./MonacoTextEditor.jsx";
 
 function countStats(text) {
   const trimmed = text.trim();
@@ -51,13 +52,15 @@ export default function TextEntry({ demoLimits, onJobCreated, onError }) {
         <label htmlFor="pasted-text" className="sr-only">
           Paste or type your text
         </label>
-        <textarea
+        <MonacoTextEditor
           id="pasted-text"
           className="text-editor__area"
           value={pastedText}
-          onChange={(e) => setPastedText(e.target.value)}
+          onChange={setPastedText}
+          maxChars={maxChars ?? undefined}
+          minHeight={220}
+          ariaLabel="Paste or type your text"
           placeholder="Paste or type the text you want to translate and hear…"
-          rows={8}
         />
         <p className="text-stats" aria-live="polite">
           {stats.words} words · {stats.chars} characters

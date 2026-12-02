@@ -1,5 +1,6 @@
 import OcrTextView from "../OcrTextView.jsx";
 import CheckmarkBurst from "../CheckmarkBurst.jsx";
+import MonacoTextEditor from "../MonacoTextEditor.jsx";
 
 export default function TextWorkspace({
   imageSrc,
@@ -86,12 +87,14 @@ export default function TextWorkspace({
               </p>
             </div>
           ) : (
-            <textarea
+            <MonacoTextEditor
               id="extracted-text"
               className="text-editor__area text-editor__area--fill"
               value={editableText}
-              onChange={(e) => onTextChange(e.target.value)}
-              aria-label="Editable extracted text"
+              onChange={onTextChange}
+              maxChars={maxTextChars ?? undefined}
+              fill
+              ariaLabel="Editable extracted text"
             />
           )}
         </div>

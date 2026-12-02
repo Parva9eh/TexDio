@@ -1,5 +1,6 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import "./utils/monacoSetup.js";
 import App from "./App.jsx";
 import ShareView from "./components/ShareView.jsx";
 import { ThemeProvider } from "./utils/theme.jsx";
