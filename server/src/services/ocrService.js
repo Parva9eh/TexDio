@@ -183,9 +183,8 @@ async function extractText({ key, endpoint, init }) {
 
 export { LOW_CONFIDENCE };
 
-export async function extractTextFromImage(filePath) {
+export async function extractTextFromBuffer(imageBuffer) {
   const config = getVisionConfig();
-  const imageBuffer = await fs.readFile(filePath);
 
   return extractText({
     ...config,
@@ -195,6 +194,11 @@ export async function extractTextFromImage(filePath) {
       body: imageBuffer,
     },
   });
+}
+
+export async function extractTextFromImage(filePath) {
+  const imageBuffer = await fs.readFile(filePath);
+  return extractTextFromBuffer(imageBuffer);
 }
 
 export async function extractTextFromUrl(imageUrl) {

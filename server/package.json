@@ -12,7 +12,8 @@
     "check:azure": "tsx scripts/check-azure.mjs",
     "test": "tsx --test src/utils/*.test.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "smoke": "tsx scripts/smoke.mjs"
+    "smoke": "tsx scripts/smoke.mjs",
+    "clarify:sample": "tsx scripts/clarify-sample.mjs"
   },
   "dependencies": {
     "archiver": "^8.0.0",

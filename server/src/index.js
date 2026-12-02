@@ -15,6 +15,7 @@ import fileUpload from "express-fileupload";
 import jobsRouter from "./routes/jobs/index.js";
 import regionsRouter from "./routes/regions.js";
 import shareRouter from "./routes/share.js";
+import clarifyRouter from "./routes/clarify.js";
 import { errorHandler } from "./middleware/errorHandler.js";
 import { rewriteLegacyApiPaths } from "./middleware/legacyApiPaths.js";
 import { securityHeaders } from "./middleware/security.js";
@@ -67,6 +68,7 @@ app.get("/api/health", (_req, res) => {
   });
 });
 
+app.use("/api/clarify", clarifyRouter);
 app.use("/api/jobs", jobsRouter);
 app.use("/api/share", shareRouter);
 app.use("/api/regions", regionsRouter);
