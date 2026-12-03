@@ -15,6 +15,7 @@ import TextEntry from "./components/TextEntry.jsx";
 import TextAudioStep from "./components/TextAudioStep.jsx";
 import Footer from "./components/Footer.jsx";
 import PrivacyModal from "./components/PrivacyModal.jsx";
+import ClarifyLetter from "./components/ClarifyLetter.jsx";
 import uploadIcon from "./assets/icons/upload.svg";
 import musicIcon from "./assets/icons/music-note.svg";
 import {
@@ -58,6 +59,13 @@ function getStepContent(step, hasJob) {
   };
 }
 
+function initialProductMode() {
+  const host = window.location.hostname;
+  const params = new URLSearchParams(window.location.search);
+  if (host.startsWith("texligent") || params.has("texligent")) return "texligent";
+  return "texdio";
+}
+
 function initialStep() {
   const session = loadSession();
   if (session?.step === 1 && !session.jobId) return 1;
@@ -65,6 +73,7 @@ function initialStep() {
 }
 
 export default function App() {
+  const [productMode, setProductMode] = useState(initialProductMode);
   const [step, setStep] = useState(initialStep);
   const [regions, setRegions] = useState(FALLBACK_REGIONS);
   const [job, setJob] = useState(null);
@@ -214,11 +223,28 @@ export default function App() {
 
   return (
     <div className="app">
-      <Header onPrivacyClick={() => setPrivacyOpen(true)} />
-      <Hero />
-      <FeatureStrip />
+      <Header
+        onPrivacyClick={() => setPrivacyOpen(true)}
+        productMode={productMode}
+        onToggleProduct={() =>
+          setProductMode((mode) => (mode === "texligent" ? "texdio" : "texligent"))
+        }
+      />
+      <Hero productMode={productMode} />
+      {productMode === "texdio" && <FeatureStrip />}
 
       <main className="main">
+        {productMode === "texligent" ? (
+          <div className="card card-enter">
+            <StepSection
+              title="Clarify a letter"
+              description="A photo or pasted text in. Plain language out. Nothing is saved."
+              active
+            >
+              <ClarifyLetter />
+            </StepSection>
+          </div>
+        ) : (
         <div className={`card card-enter card--step-${step}`}>
           <Stepper
             steps={STEPS}
@@ -299,8 +325,10 @@ export default function App() {
             )}
           </div>
         </div>
+        )}
       </main>
 
+      {productMode === "texdio" && (
       <section className="info-section" aria-label="About TexDio">
         <div className="info-section__inner">
           <Suspense fallback={<div className="loading"><div className="spinner" />Loading…</div>}>
@@ -309,6 +337,7 @@ export default function App() {
           </Suspense>
         </div>
       </section>
+      )}
 
       <Footer onPrivacyClick={() => setPrivacyOpen(true)} />
       <PrivacyModal open={privacyOpen} onClose={() => setPrivacyOpen(false)} />

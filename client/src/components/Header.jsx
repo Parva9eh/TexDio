@@ -1,7 +1,7 @@
 import logo from "../assets/icons/texdio-logo.svg";
 import { useTheme } from "../utils/theme.jsx";
 
-export default function Header({ onPrivacyClick }) {
+export default function Header({ onPrivacyClick, productMode = "texdio", onToggleProduct }) {
   const { theme, toggleTheme } = useTheme();
 
   return (
@@ -9,7 +9,9 @@ export default function Header({ onPrivacyClick }) {
       <div className="header__inner">
         <div className="header__brand">
           <img src={logo} alt="" className="header__logo" aria-hidden="true" />
-          <span className="header__title">TexDio</span>
+          <span className="header__title">
+            {productMode === "texligent" ? "Texligent" : "TexDio"}
+          </span>
         </div>
         <div className="header__actions">
           <button
@@ -20,6 +22,15 @@ export default function Header({ onPrivacyClick }) {
           >
             {theme === "dark" ? "☀" : "☾"}
           </button>
+          {onToggleProduct && (
+            <button
+              type="button"
+              className="header__link"
+              onClick={onToggleProduct}
+            >
+              {productMode === "texligent" ? "TexDio" : "Texligent"}
+            </button>
+          )}
           {onPrivacyClick && (
             <button
               type="button"

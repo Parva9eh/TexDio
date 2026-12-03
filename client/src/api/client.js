@@ -122,6 +122,21 @@ export function getJob(id) {
   });
 }
 
+export function clarifyLetter({ file, text, language }) {
+  if (file) {
+    const formData = new FormData();
+    formData.append("file", file);
+    formData.append("language", language);
+    return request("/clarify", { method: "POST", body: formData });
+  }
+
+  return request("/clarify", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ text, language }),
+  });
+}
+
 export async function createJobFromFile(file) {
   const formData = new FormData();
   formData.append("file", file);

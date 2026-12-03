@@ -1,0 +1,91 @@
+.clarify {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.clarify-notice,
+.clarify-disclaimer {
+  margin: 0;
+  padding: 0.85rem 1rem;
+  border-radius: 10px;
+  background: var(--color-step-pending-bg);
+  color: var(--color-text);
+  line-height: 1.45;
+}
+
+.clarify-disclaimer {
+  border: 1px solid var(--color-border);
+}
+
+.clarify-check {
+  display: flex;
+  gap: 0.6rem;
+  align-items: flex-start;
+  line-height: 1.4;
+}
+
+.clarify-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  font-weight: 600;
+}
+
+.clarify-field select,
+.clarify-field input[type="file"] {
+  font: inherit;
+  font-weight: 500;
+  color: var(--color-text);
+}
+
+.clarify-preview {
+  width: min(100%, 280px);
+  border-radius: 10px;
+  border: 1px solid var(--color-border);
+}
+
+.clarify-error {
+  margin: 0;
+  color: var(--color-danger, #9b2c2c);
+}
+
+.clarify-result {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.clarify-card {
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: var(--color-surface);
+}
+
+.clarify-card h3,
+.clarify-kicker {
+  margin: 0 0 0.4rem;
+}
+
+.clarify-card h3 {
+  font-size: 0.95rem;
+}
+
+.clarify-card p,
+.clarify-card li {
+  margin: 0.25rem 0;
+  line-height: 1.45;
+}
+
+.clarify-card ul {
+  margin: 0;
+  padding-left: 1.1rem;
+}
+
+.clarify-quote {
+  display: block;
+  margin-top: 0.25rem;
+  color: var(--color-text-muted);
+  font-size: 0.92rem;
+}
