@@ -2,7 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    # clarify runs checks so Render can deploy that branch.
+    # The production Vercel job below stays limited to main.
+    branches: [main, clarify]
   pull_request:
     branches: [main]
 
