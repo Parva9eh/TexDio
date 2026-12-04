@@ -1,5 +1,5 @@
-import { useMemo, useState } from "react";
-import { clarifyLetter } from "../api/client.js";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { clarifyLetter, clarifySpeak } from "../api/client.js";
 import { FALLBACK_REGIONS } from "../config/regions.js";
 import { CLARIFY_PHOTO_ACCEPT, isClarifyPhoto } from "../utils/imageFile.js";
 
@@ -110,6 +110,33 @@ function markExplained() {
   window.dispatchEvent(new CustomEvent("texligent-explained"));
 }
 
+function speechScript(result, sample, language) {
+  const english = language.toLowerCase().startsWith("en");
+  const lines = [];
+  if (sample && english) lines.push("This is a sample, not your text.");
+  if (result.summary) lines.push(result.summary);
+  result.actions?.forEach((item) => {
+    if (item.step) lines.push(item.step);
+  });
+  result.deadlines?.forEach((item) => {
+    const line = [item.date, item.whatHappens].filter(Boolean).join(". ");
+    if (line) lines.push(line);
+  });
+  result.amounts?.forEach((item) => {
+    const line = [item.amount, item.whatFor].filter(Boolean).join(". ");
+    if (line) lines.push(line);
+  });
+  result.contacts?.forEach((item) => {
+    const line = [item.name, item.how].filter(Boolean).join(". ");
+    if (line) lines.push(line);
+  });
+  result.unclear?.forEach((item) => {
+    if (item) lines.push(item);
+  });
+  if (english) lines.push(DISCLAIMER);
+  return lines.join("\n");
+}
+
 function SourceQuote({ children, lit, confirmed = true }) {
   if (!children) return null;
   const className = [
@@ -149,14 +176,79 @@ function MarginPair({ quote, note, lit, confirmed = true, onToggle }) {
   );
 }
 
-function Result({ result, onCopy, onStartOver, copied, rtl, sample }) {
+function Result({ result, onCopy, onStartOver, copied, rtl, sample, language }) {
   const [lit, setLit] = useState("");
+  const [listenState, setListenState] = useState("idle");
+  const [speechNote, setSpeechNote] = useState("");
+  const audioRef = useRef(null);
+  const audioUrlRef = useRef("");
+  const listenTokenRef = useRef(0);
   const hasKeyFacts =
     (result.deadlines?.length ?? 0) > 0 || (result.amounts?.length ?? 0) > 0;
+
+  useEffect(() => {
+    const audio = new Audio();
+    audioRef.current = audio;
+    const onEnded = () => setListenState("idle");
+    audio.addEventListener("ended", onEnded);
+    return () => {
+      listenTokenRef.current += 1;
+      audio.pause();
+      audio.removeEventListener("ended", onEnded);
+      if (audioUrlRef.current) URL.revokeObjectURL(audioUrlRef.current);
+    };
+  }, []);
 
   function toggleLit(quote) {
     if (!quote) return;
     setLit((current) => (current === quote ? "" : quote));
+  }
+
+  async function toggleSpeak() {
+    const audio = audioRef.current;
+    if (!audio) return;
+    if (listenState === "playing" || listenState === "loading") {
+      listenTokenRef.current += 1;
+      audio.pause();
+      setListenState("idle");
+      return;
+    }
+
+    const token = listenTokenRef.current + 1;
+    listenTokenRef.current = token;
+    setSpeechNote("");
+
+    if (!audioUrlRef.current) {
+      setListenState("loading");
+      try {
+        const blob = await clarifySpeak({
+          text: speechScript(result, sample, language),
+          language,
+        });
+        if (token !== listenTokenRef.current) return;
+        const url = URL.createObjectURL(blob);
+        audioUrlRef.current = url;
+        audio.src = url;
+      } catch (err) {
+        if (token !== listenTokenRef.current) return;
+        setListenState("idle");
+        setSpeechNote(err.message || "Read aloud isn't available right now.");
+        return;
+      }
+    }
+
+    try {
+      await audio.play();
+      if (token !== listenTokenRef.current) {
+        audio.pause();
+        return;
+      }
+      setListenState("playing");
+    } catch {
+      if (token !== listenTokenRef.current) return;
+      setListenState("idle");
+      setSpeechNote("Tap Listen again to start the voice.");
+    }
   }
 
   return (
@@ -278,6 +370,18 @@ function Result({ result, onCopy, onStartOver, copied, rtl, sample }) {
       )}
 
       <div className="clarify-actions">
+        <button
+          type="button"
+          className="clarify-listen"
+          aria-pressed={listenState === "playing"}
+          onClick={toggleSpeak}
+        >
+          {listenState === "playing"
+            ? "Stop"
+            : listenState === "loading"
+              ? "Getting the voice…"
+              : "Listen"}
+        </button>
         <button type="button" className="clarify-textlink" onClick={onCopy}>
           {copied ? "Copied" : "Copy"}
         </button>
@@ -285,6 +389,7 @@ function Result({ result, onCopy, onStartOver, copied, rtl, sample }) {
           Start over
         </button>
       </div>
+      {speechNote ? <p className="clarify-speech-note">{speechNote}</p> : null}
       <p className="clarify-disclaimer">{DISCLAIMER}</p>
     </div>
   );
@@ -575,6 +680,7 @@ export default function ClarifyLetter() {
         <Result
           result={result}
           rtl={isRtl(language)}
+          language={language}
           sample={sample}
           copied={copied}
           onCopy={copyResult}

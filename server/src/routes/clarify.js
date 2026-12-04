@@ -9,6 +9,7 @@ import {
   clarifyText,
   parseClarifyLanguage,
 } from "../services/clarifyService.js";
+import { speakExplanation } from "../services/clarifySpeech.js";
 
 const router = Router();
 const HOUR = 60 * 60 * 1000;
@@ -40,6 +41,8 @@ function writeStage(res, stage) {
   res.write(`${JSON.stringify({ stage })}\n`);
 }
 
+const SPEAK_TEXT_MAX = 8000;
+
 async function readUploadBuffer(file) {
   if (Buffer.isBuffer(file?.data) && file.data.length > 0) return file.data;
   if (typeof file?.tempFilePath === "string" && file.tempFilePath) {
@@ -47,6 +50,25 @@ async function readUploadBuffer(file) {
   }
   throw new AppError("Please choose an image to upload.", 400);
 }
+
+router.post(
+  "/speak",
+  clarifyLimiter,
+  asyncHandler(async (req, res) => {
+    const language = parseClarifyLanguage(req.body?.language);
+    const text = typeof req.body?.text === "string" ? req.body.text.trim() : "";
+    if (!text) {
+      throw new AppError("There is nothing to read aloud.", 400);
+    }
+    if (text.length > SPEAK_TEXT_MAX) {
+      throw new AppError("That explanation is too long to read aloud.", 400);
+    }
+    const spoken = await speakExplanation({ text, language });
+    res.setHeader("Content-Type", spoken.mime);
+    res.setHeader("Cache-Control", "no-store");
+    res.send(spoken.audio);
+  })
+);
 
 router.post(
   "/",

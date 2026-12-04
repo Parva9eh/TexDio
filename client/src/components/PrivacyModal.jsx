@@ -96,8 +96,13 @@ export default function PrivacyModal({ open, onClose, productMode = "texdio" }) 
                   plain-language version. The text is not stored.
                 </li>
                 <li>
-                  <strong>Pasted text</strong> goes only to xAI Grok. It is not sent
-                  to Azure.
+                  <strong>Listen</strong> sends the explanation to xAI Grok to be
+                  spoken. Persian is spoken by Microsoft Azure, using Farid. The
+                  audio is not stored.
+                </li>
+                <li>
+                  <strong>Pasted text</strong> is sent to xAI Grok. For Persian,
+                  tapping Listen also sends the explanation to Azure.
                 </li>
                 <li>
                   Cover personal numbers before you upload. This is not legal,

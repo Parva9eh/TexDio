@@ -201,6 +201,27 @@ export async function clarifyLetter({ file, text, language, onStage }) {
   return result;
 }
 
+export async function clarifySpeak({ text, language }) {
+  let response;
+  try {
+    response = await fetch(`${API_BASE}/clarify/speak`, {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text, language }),
+    });
+  } catch {
+    throw clarifyNetworkError();
+  }
+
+  if (!response.ok) {
+    const data = await response.json().catch(() => null);
+    throw new Error(buildApiError(response, data));
+  }
+
+  return response.blob();
+}
+
 export async function createJobFromFile(file) {
   const formData = new FormData();
   formData.append("file", file);
