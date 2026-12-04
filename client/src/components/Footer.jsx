@@ -22,16 +22,20 @@ export default function Footer({ onPrivacyClick, productMode = "texdio" }) {
                 </>
               )}
             </div>
-            <p className="footer__tagline">
-              {texligent
-                ? "Any text in. Plain language out. Nothing is saved."
-                : "Turn images of printed text into editable text and natural speech — built for accessibility, learning, and listening on the go."}
-            </p>
-            <p className="footer__note">
-              {texligent
-                ? "A photo is read by Microsoft Azure. The words are explained by xAI Grok. Nothing is stored."
-                : "Images are used only for text extraction and are not stored permanently."}
-            </p>
+            {texligent ? (
+              <p className="footer__note">
+                Nothing is saved. Photos are read by Microsoft Azure, and the words are explained by xAI Grok.
+              </p>
+            ) : (
+              <>
+                <p className="footer__tagline">
+                  Turn images of printed text into editable text and natural speech — built for accessibility, learning, and listening on the go.
+                </p>
+                <p className="footer__note">
+                  Images are used only for text extraction and are not stored permanently.
+                </p>
+              </>
+            )}
           </div>
 
           {!texligent && (
@@ -50,6 +54,16 @@ export default function Footer({ onPrivacyClick, productMode = "texdio" }) {
         <div className="footer__bottom">
           <span className="footer__copy">© {year} {texligent ? "Texligent" : "TexDio"}</span>
           <nav className="footer__nav" aria-label="Footer links">
+            {texligent && (
+              <a
+                className="footer__nav-link footer__nav-link--credit"
+                href="https://texdio.vercel.app"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Built on TexDio
+              </a>
+            )}
             {onPrivacyClick && (
               <button type="button" className="footer__nav-link" onClick={onPrivacyClick}>
                 Privacy

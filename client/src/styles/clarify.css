@@ -185,6 +185,11 @@ body:has(.app--texligent) {
   }
 }
 
+.app--texligent .footer__nav-link--credit {
+  color: var(--color-text-muted);
+  font-weight: 400;
+}
+
 .app--texligent .footer__nav-link:hover {
   color: var(--color-primary-dark);
 }
