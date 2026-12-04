@@ -7,7 +7,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Node.js-20+-339933?style=flat-square&logo=node.js" alt="Node.js 20+">
+  <img src="https://img.shields.io/badge/Node.js-26+-339933?style=flat-square&logo=node.js" alt="Node.js 26+">
   <img src="https://img.shields.io/badge/React-18-61DAFB?style=flat-square&logo=react" alt="React 18">
   <img src="https://img.shields.io/badge/Vite-6-646CFF?style=flat-square&logo=vite" alt="Vite 6">
   <img src="https://img.shields.io/badge/Azure-AI_F0-0078D4?style=flat-square&logo=microsoftazure" alt="Azure AI F0">
@@ -120,13 +120,13 @@ You can also **Add to Home Screen** (web app manifest + service worker shell). T
 | Layer       | Technologies                                 |
 | ----------- | -------------------------------------------- |
 | Frontend    | React 18, Vite, CSS custom properties        |
-| Backend     | Node.js 20+, Express                         |
+| Backend     | Node.js 26+, Express                         |
 | AI services | Azure Vision (OCR), Speech (TTS), Translator |
 | Deploy      | Vercel (client, Actions after CI) + Render Free (API) |
 
 ## Quick start
 
-**Prerequisites:** Node.js 20+, Azure AI resources on the **F0 (free)** tier (Vision, Speech, Translator).
+**Prerequisites:** Node.js 26+, Azure AI resources on the **F0 (free)** tier (Vision, Speech, Translator).
 
 ```bash
 npm run install:all

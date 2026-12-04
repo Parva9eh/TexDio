@@ -17,7 +17,7 @@ services:
     plan: free
     envVars:
       - key: NODE_VERSION
-        value: "20"
+        value: "26"
       - key: DEMO_MODE
         value: "true"
       # Set the rest in the Render dashboard (secrets):
