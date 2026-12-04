@@ -16,6 +16,7 @@ import TextAudioStep from "./components/TextAudioStep.jsx";
 import Footer from "./components/Footer.jsx";
 import PrivacyModal from "./components/PrivacyModal.jsx";
 import ClarifyLetter from "./components/ClarifyLetter.jsx";
+import SamplePreview from "./components/SamplePreview.jsx";
 import uploadIcon from "./assets/icons/upload.svg";
 import musicIcon from "./assets/icons/music-note.svg";
 import {
@@ -275,8 +276,11 @@ export default function App() {
         <div className="texligent-frame">
           <Hero productMode={productMode} />
           <main className="main">
-            <div className="card card-enter">
-              <ClarifyLetter />
+            <div className="clarify-stage">
+              <div className="card card-enter">
+                <ClarifyLetter />
+              </div>
+              <SamplePreview />
             </div>
           </main>
         </div>

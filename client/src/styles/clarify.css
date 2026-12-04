@@ -194,10 +194,104 @@ body:has(.app--texligent) {
   }
 }
 
+.sample-preview {
+  display: none;
+}
+
 .app--texligent .card {
   border: 1px solid var(--color-border);
   box-shadow: var(--shadow);
   overflow: visible;
+}
+
+@media (min-width: 1000px) {
+  .app--texligent .texligent-frame:has(.sample-preview) {
+    width: min(100%, 1040px);
+  }
+
+  .clarify-stage:has(.sample-preview) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 17rem;
+    column-gap: 1.5rem;
+    align-items: start;
+  }
+
+  .sample-preview {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.65rem;
+    width: 100%;
+    margin-top: 0.35rem;
+    padding: 1rem 1rem 1.05rem;
+    border: 1px solid var(--color-border);
+    border-radius: 14px;
+    background: var(--color-surface);
+    box-shadow: var(--shadow);
+    color: var(--color-text);
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
+    transform: rotate(-1deg);
+  }
+
+  .sample-preview:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 3px;
+  }
+
+  .sample-preview__kicker {
+    color: var(--color-text-muted);
+    font-size: 0.9375rem;
+  }
+
+  .sample-preview__lede {
+    font-family: var(--font-display);
+    font-size: 1.2rem;
+    font-weight: 600;
+    line-height: 1.3;
+  }
+
+  .sample-preview__quote {
+    quotes: none;
+    margin: 0;
+    font-size: 1.15rem;
+    font-style: normal;
+    font-weight: 600;
+    line-height: 1.4;
+    text-decoration: underline;
+    text-decoration-color: #f2b544;
+    text-decoration-thickness: 0.12em;
+    text-underline-offset: 0.16em;
+  }
+
+  .sample-preview__quote::before,
+  .sample-preview__quote::after {
+    content: none;
+  }
+
+  .sample-preview__key {
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+    width: 100%;
+    padding: 0.7rem 0.75rem;
+    border-radius: 12px;
+    background: var(--color-key-bg);
+    color: var(--color-key-text);
+    transform: rotate(1deg);
+  }
+
+  .sample-preview__date {
+    font-size: 1.15rem;
+    font-weight: 600;
+    line-height: 1.3;
+  }
+
+  .sample-preview__note {
+    font-size: 0.9375rem;
+    line-height: 1.35;
+  }
 }
 
 .app--texligent .footer {

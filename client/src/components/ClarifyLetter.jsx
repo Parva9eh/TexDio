@@ -452,6 +452,16 @@ export default function ClarifyLetter() {
     () => Boolean(file) || Boolean(text.trim()),
     [file, text]
   );
+  const tryExampleRef = useRef(tryExample);
+  tryExampleRef.current = tryExample;
+
+  useEffect(() => {
+    function onTryExample() {
+      tryExampleRef.current();
+    }
+    window.addEventListener("texligent-try-example", onTryExample);
+    return () => window.removeEventListener("texligent-try-example", onTryExample);
+  }, []);
 
   function chooseFile(nextFile) {
     setResult(null);
@@ -497,6 +507,7 @@ export default function ClarifyLetter() {
     setError("");
     setCopied(false);
     setStep("add");
+    window.dispatchEvent(new CustomEvent("texligent-reset"));
   }
 
   function tryExample() {
