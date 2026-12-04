@@ -74,6 +74,13 @@ function initialStep() {
 
 export default function App() {
   const [productMode, setProductMode] = useState(initialProductMode);
+
+  useEffect(() => {
+    document.title =
+      productMode === "texligent"
+        ? "Texligent: understand any text"
+        : "TexDio — Image to Text & Audio";
+  }, [productMode]);
   const [step, setStep] = useState(initialStep);
   const [regions, setRegions] = useState(FALLBACK_REGIONS);
   const [job, setJob] = useState(null);
@@ -222,7 +229,7 @@ export default function App() {
   const stepInfo = getStepContent(step, Boolean(job));
 
   return (
-    <div className="app">
+    <div className={productMode === "texligent" ? "app app--texligent" : "app"}>
       <Header
         onPrivacyClick={() => setPrivacyOpen(true)}
         productMode={productMode}
@@ -236,13 +243,7 @@ export default function App() {
       <main className="main">
         {productMode === "texligent" ? (
           <div className="card card-enter">
-            <StepSection
-              title="Clarify a letter"
-              description="A photo or pasted text in. Plain language out. Nothing is saved."
-              active
-            >
-              <ClarifyLetter />
-            </StepSection>
+            <ClarifyLetter />
           </div>
         ) : (
         <div className={`card card-enter card--step-${step}`}>
@@ -339,7 +340,10 @@ export default function App() {
       </section>
       )}
 
-      <Footer onPrivacyClick={() => setPrivacyOpen(true)} />
+      <Footer
+        onPrivacyClick={() => setPrivacyOpen(true)}
+        productMode={productMode}
+      />
       <PrivacyModal open={privacyOpen} onClose={() => setPrivacyOpen(false)} />
     </div>
   );

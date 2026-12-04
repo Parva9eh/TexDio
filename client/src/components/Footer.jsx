@@ -1,9 +1,11 @@
 import logo from "../assets/icons/texdio-logo.svg";
 import { VOICE_PREVIEW_SRC } from "../config/voicePreview.js";
 import AudioPlayer from "./AudioPlayer.jsx";
+import Wordmark from "./Wordmark.jsx";
 
-export default function Footer({ onPrivacyClick }) {
+export default function Footer({ onPrivacyClick, productMode = "texdio" }) {
   const year = new Date().getFullYear();
+  const texligent = productMode === "texligent";
 
   return (
     <footer className="footer">
@@ -11,18 +13,28 @@ export default function Footer({ onPrivacyClick }) {
         <div className="footer__grid">
           <div className="footer__brand-block">
             <div className="footer__brand">
-              <img src={logo} alt="" className="footer__logo" aria-hidden="true" />
-              <span className="footer__title">TexDio</span>
+              {texligent ? (
+                <Wordmark />
+              ) : (
+                <>
+                  <img src={logo} alt="" className="footer__logo" aria-hidden="true" />
+                  <span className="footer__title">TexDio</span>
+                </>
+              )}
             </div>
             <p className="footer__tagline">
-              Turn images of printed text into editable text and natural speech —
-              built for accessibility, learning, and listening on the go.
+              {texligent
+                ? "Any text in. Plain language out. Nothing is saved."
+                : "Turn images of printed text into editable text and natural speech — built for accessibility, learning, and listening on the go."}
             </p>
             <p className="footer__note">
-              Images are used only for text extraction and are not stored permanently.
+              {texligent
+                ? "A photo is read by Microsoft Azure. The words are explained by xAI Grok. Nothing is stored."
+                : "Images are used only for text extraction and are not stored permanently."}
             </p>
           </div>
 
+          {!texligent && (
           <div className="footer__sample">
             <p className="footer__sample-label">Try a voice sample</p>
             <p className="footer__sample-hint">English, female — no sign-up required</p>
@@ -32,10 +44,11 @@ export default function Footer({ onPrivacyClick }) {
               label="TexDio voice sample"
             />
           </div>
+          )}
         </div>
 
         <div className="footer__bottom">
-          <span className="footer__copy">© {year} TexDio</span>
+          <span className="footer__copy">© {year} {texligent ? "Texligent" : "TexDio"}</span>
           <nav className="footer__nav" aria-label="Footer links">
             {onPrivacyClick && (
               <button type="button" className="footer__nav-link" onClick={onPrivacyClick}>

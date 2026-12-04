@@ -1,19 +1,26 @@
 import logo from "../assets/icons/texdio-logo.svg";
 import { useTheme } from "../utils/theme.jsx";
+import Wordmark from "./Wordmark.jsx";
 
 export default function Header({ onPrivacyClick, productMode = "texdio", onToggleProduct }) {
   const { theme, toggleTheme } = useTheme();
+  const texligent = productMode === "texligent";
 
   return (
-    <header className="header">
+    <header className={texligent ? "header header--calm" : "header"}>
       <div className="header__inner">
         <div className="header__brand">
-          <img src={logo} alt="" className="header__logo" aria-hidden="true" />
-          <span className="header__title">
-            {productMode === "texligent" ? "Texligent" : "TexDio"}
-          </span>
+          {texligent ? (
+            <Wordmark />
+          ) : (
+            <>
+              <img src={logo} alt="" className="header__logo" aria-hidden="true" />
+              <span className="header__title">TexDio</span>
+            </>
+          )}
         </div>
         <div className="header__actions">
+          {!texligent && (
           <button
             type="button"
             className="header__theme-toggle"
@@ -22,6 +29,7 @@ export default function Header({ onPrivacyClick, productMode = "texdio", onToggl
           >
             {theme === "dark" ? "☀" : "☾"}
           </button>
+          )}
           {onToggleProduct && (
             <button
               type="button"
