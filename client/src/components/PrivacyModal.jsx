@@ -1,6 +1,8 @@
 import { useEffect, useRef } from "react";
 
-export default function PrivacyModal({ open, onClose }) {
+const CLARIFY_SOURCE = "https://github.com/Parva9eh/TexDio/tree/clarify";
+
+export default function PrivacyModal({ open, onClose, productMode = "texdio" }) {
   const closeRef = useRef(null);
   const previouslyFocused = useRef(null);
 
@@ -78,47 +80,83 @@ export default function PrivacyModal({ open, onClose }) {
           </button>
         </header>
         <div className="modal__body">
-          <p>
-            TexDio is built for accessibility and learning. We keep data handling
-            minimal and transparent.
-          </p>
-          <ul>
-            <li>
-              <strong>Images</strong> — Uploaded photos are used only to run OCR via
-              Microsoft Azure Computer Vision. They are stored briefly on the server
-              during your session and are not kept permanently.
-            </li>
-            <li>
-              <strong>Text</strong> — Extracted and edited text is stored for your
-              job on the server (restored after restarts until the job expires).
-            </li>
-            <li>
-              <strong>Translation &amp; speech</strong> — Text is sent to Azure
-              Translator and Azure Speech for the features you request. We do not
-              train models on your content.
-            </li>
-            <li>
-              <strong>Share links</strong> — Optional links expire after 24 hours and
-              can include shared text and audio — never the original image or owner
-              credentials.
-            </li>
-            <li>
-              <strong>Analytics</strong> — Anonymous usage events (e.g. upload
-              success) are stored in your browser session only — no cookies, no
-              third-party trackers.
-            </li>
-          </ul>
-          <p>
-            Questions? Open an issue on{" "}
-            <a
-              href="https://github.com/Parva9eh/TexDio"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              GitHub
-            </a>
-            .
-          </p>
+          {productMode === "texligent" ? (
+            <>
+              <p>
+                Texligent explains text and does not keep a copy. There is no
+                account and no share link.
+              </p>
+              <ul>
+                <li>
+                  <strong>A photo</strong> is sent to Microsoft Azure so the words
+                  can be read. The photo is not stored.
+                </li>
+                <li>
+                  <strong>The words</strong> are sent to xAI Grok to write the
+                  plain-language version. The text is not stored.
+                </li>
+                <li>
+                  <strong>Pasted text</strong> goes only to xAI Grok. It is not sent
+                  to Azure.
+                </li>
+                <li>
+                  Cover personal numbers before you upload. This is not legal,
+                  medical, or financial advice.
+                </li>
+              </ul>
+              <p>
+                The source is on{" "}
+                <a href={CLARIFY_SOURCE} target="_blank" rel="noopener noreferrer">
+                  GitHub
+                </a>
+                .
+              </p>
+            </>
+          ) : (
+            <>
+              <p>
+                TexDio is built for accessibility and learning. We keep data handling
+                minimal and transparent.
+              </p>
+              <ul>
+                <li>
+                  <strong>Images</strong> — Uploaded photos are used only to run OCR via
+                  Microsoft Azure Computer Vision. They are stored briefly on the server
+                  during your session and are not kept permanently.
+                </li>
+                <li>
+                  <strong>Text</strong> — Extracted and edited text is stored for your
+                  job on the server (restored after restarts until the job expires).
+                </li>
+                <li>
+                  <strong>Translation &amp; speech</strong> — Text is sent to Azure
+                  Translator and Azure Speech for the features you request. We do not
+                  train models on your content.
+                </li>
+                <li>
+                  <strong>Share links</strong> — Optional links expire after 24 hours and
+                  can include shared text and audio — never the original image or owner
+                  credentials.
+                </li>
+                <li>
+                  <strong>Analytics</strong> — Anonymous usage events (e.g. upload
+                  success) are stored in your browser session only — no cookies, no
+                  third-party trackers.
+                </li>
+              </ul>
+              <p>
+                Questions? Open an issue on{" "}
+                <a
+                  href="https://github.com/Parva9eh/TexDio"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  GitHub
+                </a>
+                .
+              </p>
+            </>
+          )}
         </div>
       </div>
     </div>

@@ -39,7 +39,7 @@ export default function Header({ onPrivacyClick, productMode = "texdio", onToggl
               {productMode === "texligent" ? "TexDio" : "Texligent"}
             </button>
           )}
-          {onPrivacyClick && (
+          {onPrivacyClick && !texligent && (
             <button
               type="button"
               className="header__link"

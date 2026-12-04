@@ -344,7 +344,11 @@ export default function App() {
         onPrivacyClick={() => setPrivacyOpen(true)}
         productMode={productMode}
       />
-      <PrivacyModal open={privacyOpen} onClose={() => setPrivacyOpen(false)} />
+      <PrivacyModal
+        open={privacyOpen}
+        onClose={() => setPrivacyOpen(false)}
+        productMode={productMode}
+      />
     </div>
   );
 }

@@ -57,7 +57,11 @@ export default function Footer({ onPrivacyClick, productMode = "texdio" }) {
             )}
             <a
               className="footer__nav-link"
-              href="https://github.com/Parva9eh/TexDio"
+              href={
+                texligent
+                  ? "https://github.com/Parva9eh/TexDio/tree/clarify"
+                  : "https://github.com/Parva9eh/TexDio"
+              }
               target="_blank"
               rel="noopener noreferrer"
             >
