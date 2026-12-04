@@ -2,7 +2,7 @@ import logo from "../assets/icons/texdio-logo.svg";
 import { useTheme } from "../utils/theme.jsx";
 import Wordmark from "./Wordmark.jsx";
 
-export default function Header({ onPrivacyClick, productMode = "texdio", onToggleProduct }) {
+export default function Header({ onPrivacyClick, productMode = "texdio" }) {
   const { theme, toggleTheme } = useTheme();
   const texligent = productMode === "texligent";
 
@@ -29,15 +29,6 @@ export default function Header({ onPrivacyClick, productMode = "texdio", onToggl
           >
             {theme === "dark" ? "☀" : "☾"}
           </button>
-          )}
-          {onToggleProduct && (
-            <button
-              type="button"
-              className="header__link"
-              onClick={onToggleProduct}
-            >
-              {productMode === "texligent" ? "TexDio" : "Texligent"}
-            </button>
           )}
           {onPrivacyClick && !texligent && (
             <button

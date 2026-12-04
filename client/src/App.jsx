@@ -73,7 +73,7 @@ function initialStep() {
 }
 
 export default function App() {
-  const [productMode, setProductMode] = useState(initialProductMode);
+  const [productMode] = useState(initialProductMode);
 
   useEffect(() => {
     document.title =
@@ -233,9 +233,6 @@ export default function App() {
       <Header
         onPrivacyClick={() => setPrivacyOpen(true)}
         productMode={productMode}
-        onToggleProduct={() =>
-          setProductMode((mode) => (mode === "texligent" ? "texdio" : "texligent"))
-        }
       />
       <Hero productMode={productMode} />
       {productMode === "texdio" && <FeatureStrip />}
