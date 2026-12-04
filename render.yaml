@@ -20,6 +20,8 @@ services:
         value: "26"
       - key: DEMO_MODE
         value: "true"
-      # Set the rest in the Render dashboard (secrets):
+      # Set the rest in the Render dashboard (secrets). Names only. Do not put keys here.
       # CLIENT_URL, AZURE_VISION_*, AZURE_SPEECH_*, AZURE_TRANSLATOR_*
-      # Optional: REDIS_URL, TTS_AUDIO_FORMAT, COOKIE_SECURE
+      # XAI_API_KEY, XAI_MODEL, CLARIFY_MAX_PER_HOUR
+      # Optional: REDIS_URL, TTS_AUDIO_FORMAT, COOKIE_SECURE, COOKIE_SAMESITE, STORAGE_ROOT
+      # This file does not say whether those values are already set on the live service.

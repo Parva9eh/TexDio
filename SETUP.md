@@ -1,8 +1,8 @@
-# TexDio v2 — Azure Setup Guide
+# TexDio and Texligent — Azure and xAI setup
 
-This guide walks you through creating the three Azure resources TexDio needs and wiring them into `server/.env`.
+This guide walks you through the Azure resources and the xAI key, then wiring them into `server/.env`.
 
-All three support the **F0 (free)** tier, which is enough for development and personal use.
+TexDio uses Azure Vision, Speech, and Translator. Texligent uses Azure Vision for photos, xAI Grok to explain the text, and xAI or Azure Speech to read it aloud. Which one speaks depends on the language. The Azure resources support the **F0 (free)** tier, which is enough for development and personal use.
 
 ## Before you start
 
@@ -150,6 +150,14 @@ Create **three separate resources**, each on pricing tier **Free F0**.
    - **KEY 1** → `AZURE_TRANSLATOR_KEY`
    - Set `AZURE_TRANSLATOR_REGION=global` (or the region shown in the portal)
 
+### 1d. xAI (Texligent explain and Listen)
+
+1. Open the [xAI console](https://console.x.ai/) and create an API key.
+2. Put it in `XAI_API_KEY`. Do not commit the key.
+3. Leave `XAI_MODEL` unset to use `grok-4.20-0309-non-reasoning`, or set it to another model name.
+
+`npm run check:azure` does not call xAI. `npm run clarify:sample --prefix server` does, and it requires `XAI_API_KEY`.
+
 ---
 
 ## Step 2 — Wire up `server/.env`
@@ -176,8 +184,21 @@ AZURE_SPEECH_REGION=canadacentral
 AZURE_TRANSLATOR_KEY=paste-translator-key-here
 AZURE_TRANSLATOR_REGION=global
 
+# Texligent. Leave XAI_MODEL unset for grok-4.20-0309-non-reasoning.
+XAI_API_KEY=paste-xai-key-here
+XAI_MODEL=
+# Shared hourly cap for POST /api/clarify and POST /api/clarify/speak. Default 20.
+CLARIFY_MAX_PER_HOUR=20
+
 # Leave DEMO_MODE=false for local development (see "Public demo mode" below)
 DEMO_MODE=false
+
+# Optional. Names only. See the sections below for what each one does.
+# REDIS_URL=
+# TTS_AUDIO_FORMAT=mp3
+# COOKIE_SECURE=
+# COOKIE_SAMESITE=
+# STORAGE_ROOT=
 ```
 
 **Important:**
@@ -191,7 +212,7 @@ DEMO_MODE=false
 
 | File | Used by | Purpose |
 | ---- | ------- | ------- |
-| `server/.env.example` | Express API (local + Render) | Azure keys, `CLIENT_URL`, `DEMO_MODE` |
+| `server/.env.example` | Express API (local + Render) | Azure keys, `XAI_API_KEY`, `XAI_MODEL`, `CLARIFY_MAX_PER_HOUR`, `CLIENT_URL`, `DEMO_MODE` |
 | `client/.env.example` | Vite (Vercel) | `VITE_API_URL` — baked in at build time |
 
 Local dev does not need `client/.env` — Vite proxies `/api` to `localhost:8080`.
@@ -217,7 +238,7 @@ You should see:
 
 ---
 
-## Step 4 — Run TexDio
+## Step 4 — Run locally
 
 ```bash
 npm run dev
@@ -237,6 +258,16 @@ The Vite dev server proxies `/api/*` to port `8080`. **Both** client and server 
 5. Try **Download text** and **Download audio**
 
 For local dev you can also upload your own JPEG/PNG/WebP/HEIC (up to 10 MB) or paste an image URL.
+
+### Texligent on the same servers
+
+Open [http://localhost:5173/?texligent](http://localhost:5173/?texligent). The hostname `texligent` also selects this mode. There is no env flag.
+
+1. Paste a short letter, or upload a photo of text.
+2. Choose a language and run the explanation. That calls `POST /api/clarify`. A photo goes to Azure Vision, then the words go to xAI Grok.
+3. Click **Listen**. That calls `POST /api/clarify/speak`. xAI or Azure Speech reads the explanation aloud, depending on the language.
+
+A photo is sent to Azure and is not stored. The words are sent to xAI and are not stored. Listen sends the explanation to xAI, or to Azure. Texligent does not create a job or a share link. That matches the in-app Privacy text.
 
 ---
 
@@ -292,6 +323,12 @@ AZURE_SPEECH_KEY=...
 AZURE_SPEECH_REGION=canadacentral
 AZURE_TRANSLATOR_KEY=...
 AZURE_TRANSLATOR_REGION=global
+
+# Texligent. Set these in the dashboard. Do not commit the key.
+# Whether they are already set on the live service is unknown from this repo.
+XAI_API_KEY=...
+XAI_MODEL=
+CLARIFY_MAX_PER_HOUR=20
 
 DEMO_MODE=true
 ```
@@ -449,6 +486,12 @@ push to main
 
 Pull requests run CI only (Actions production deploy does not run for PRs).
 
+#### Branch `clarify` and Texligent
+
+Texligent is the client on branch `clarify`. Open it locally at `http://localhost:5173/?texligent`, or on a host whose name starts with `texligent`. The live client is [https://texligent.vercel.app](https://texligent.vercel.app). It calls `https://texdio.onrender.com/api`. The Render service name in `render.yaml` is `texdio`.
+
+CI also runs on a push to `clarify`. The Actions production Vercel deploy does not. It runs only on a push to `main`. How texligent.vercel.app is built from `clarify` is unknown. Vercel and Render hosting regions are unknown. A staging URL is unknown.
+
 #### Checklist (gated deploy)
 
 - [x] Vercel **Ignored Build Step = Don’t Build Anything**
@@ -513,7 +556,7 @@ TexDio is designed to minimize Azure API usage and keep the demo responsive.
 - **Speech STS token cache** — Azure Speech access tokens are reused for ~9 minutes instead of per request.
 - **Streamed media responses** — Audio and image files are streamed from disk (not fully buffered).
 - **Translate dedupe** — Re-selecting the same target language returns the cached translation without a new API call.
-- **Bundled voice preview** — The UI ships a local WAV sample (`/samples/voice-preview-en-female.wav`) so visitors can hear a voice without calling Azure.
+- **Bundled voice preview** — The UI ships a local sample so visitors can hear a voice without calling Azure.
 - **Bundled sample image** — **Try with sample image** avoids users burning OCR quota on random uploads during demos.
 - **10 MB upload cap** — `express-fileupload` rejects oversized images before they reach Azure.
 - **50,000 character hard text cap** (3,000 in demo mode) — Protects Translator/TTS cost in all environments.
@@ -619,6 +662,7 @@ On Render, set these in the dashboard **Environment** tab and redeploy. Locally,
 | `DEMO_MAX_TEXT_CHARS` | 3000 | Max pasted or edited text length |
 | `DEMO_MAX_STORED_JOBS` | 300 | Rejects new jobs when at capacity (503) |
 | `DEMO_JOB_TTL_HOURS` | 24 | Auto-delete old jobs and files |
+| `CLARIFY_MAX_PER_HOUR` | 20 | Explain and Listen together (`POST /api/clarify` and `POST /api/clarify/speak`), per IP. This applies whether or not `DEMO_MODE` is true. |
 
 ### Features disabled in demo mode (defaults)
 
