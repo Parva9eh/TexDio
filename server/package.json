@@ -10,7 +10,7 @@
     "dev": "tsx watch src/index.js",
     "start": "tsx src/index.js",
     "check:azure": "tsx scripts/check-azure.mjs",
-    "test": "tsx --test src/utils/*.test.js test/*.test.js",
+    "test": "sh -c 'set -- src/utils/*.test.js; if [ -n \"$(find test -maxdepth 1 -name \"*.test.js\" -print -quit)\" ]; then set -- \"$@\" test/*.test.js; fi; exec tsx --test \"$@\"'",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "smoke": "tsx scripts/smoke.mjs",
     "clarify:sample": "tsx scripts/clarify-sample.mjs"
