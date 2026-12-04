@@ -636,6 +636,14 @@ body:has(.app--texligent) {
 
 .clarify-example {
   color: var(--color-text-muted);
+  font-weight: 400;
+}
+
+.clarify-example__action {
+  color: #0f5257;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 0.16em;
 }
 
 @media (max-width: 640px) {

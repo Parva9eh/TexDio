@@ -611,7 +611,7 @@ export default function ClarifyLetter() {
             <p className="clarify-hint">The file will be used. The pasted text stays here if you remove the file.</p>
           ) : null}
           <button type="button" className="clarify-example" onClick={tryExample}>
-            No letter handy? Try an example
+            No letter handy? <span className="clarify-example__action">Try an example</span>
           </button>
           {error ? (
             <p className="clarify-error" role="alert">
