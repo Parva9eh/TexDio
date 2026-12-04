@@ -216,6 +216,11 @@ export async function clarifySpeak({ text, language }) {
 
   if (!response.ok) {
     const data = await response.json().catch(() => null);
+    if (response.status === 404) {
+      throw new Error(
+        "Listen isn't available on the server yet. Please try again later."
+      );
+    }
     throw new Error(buildApiError(response, data));
   }
 
