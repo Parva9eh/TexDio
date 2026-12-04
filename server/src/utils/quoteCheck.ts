@@ -79,13 +79,13 @@ function mapIndicDigits(value: string): string {
 
 /**
  * Drop a thousands or decimal separator that sits directly between digits.
- * A comma followed by a space, as in "March 15, 2026", stays, so the day
- * and the year remain two runs.
+ * A space counts only when a 3-digit group follows it, as in "1 200".
+ * "March 15 2026" stays two runs, and so does "March 15, 2026".
  */
 function stripDigitSeparators(value: string): string {
   return mapIndicDigits(value)
-    .replace(/(\d)[,.'\u066B\u066C\u060C]+(?=\d)/g, "$1")
-    .replace(/(\d)[\s\u00A0\u202F]+(?=\d)/g, "$1");
+    .replace(/(\d)[\s\u00A0\u202F]+(?=\d{3}(?!\d))/g, "$1")
+    .replace(/(\d)[,.'\u066B\u066C\u060C]+(?=\d)/g, "$1");
 }
 
 function digitRuns(value: string): string[] {
@@ -94,16 +94,18 @@ function digitRuns(value: string): string[] {
 
 /**
  * Each digit run in the label must appear in the quote.
- * A zero-padded month or day inside YYYY-MM-DD may stay out of the quote,
- * because that label is allowed to name the month in words.
+ * An ISO date requires the year and the day with no leading zero.
+ * The month number is not required, so the quote may name the month in words.
  */
 export function digitsAppearInQuote(label: string, quote: string): boolean {
-  let runs = digitRuns(label);
-  if (/^\d{4}-\d{2}-\d{2}$/.test(label.trim())) {
-    runs = runs.filter((run) => !/^0\d$/.test(run));
-  }
   const quoteDigits = stripDigitSeparators(quote);
-  return runs.every((run) => quoteDigits.includes(run));
+  const trimmed = label.trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+    const [year, , day] = trimmed.split("-");
+    const quoteRuns: string[] = quoteDigits.match(/\d+/g) ?? [];
+    return quoteRuns.includes(year) && quoteRuns.includes(String(Number(day)));
+  }
+  return digitRuns(label).every((run) => quoteDigits.includes(run));
 }
 
 function contactDetailsInQuote(how: string, quote: string): boolean {

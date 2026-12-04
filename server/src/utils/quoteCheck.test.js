@@ -270,6 +270,86 @@ describe("applyQuoteChecks", () => {
     ]);
   });
 
+  it("does not confirm an ISO date when the quote has only the year", () => {
+    const letter = "This notice is for 2026";
+    const checked = applyQuoteChecks(
+      {
+        deadlines: [
+          {
+            date: "2026-03-05",
+            whatHappens: "Payment date",
+            sourceQuote: "This notice is for 2026",
+          },
+        ],
+      },
+      letter
+    );
+
+    assert.deepEqual(checked.deadlines, []);
+    assert.deepEqual(checked.unconfirmed, [
+      { kind: "deadline", sourceQuote: "This notice is for 2026" },
+    ]);
+  });
+
+  it("confirms an ISO date from the year and the day, without the month number", () => {
+    const letter = "Due date: October 15, 2026";
+    const checked = applyQuoteChecks(
+      {
+        deadlines: [
+          {
+            date: "2026-10-15",
+            whatHappens: "Payment date",
+            sourceQuote: "Due date: October 15, 2026",
+          },
+        ],
+      },
+      letter
+    );
+
+    assert.equal(checked.deadlines.length, 1);
+    assert.equal(checked.deadlines[0].confirmed, true);
+    assert.deepEqual(checked.unconfirmed, []);
+  });
+
+  it("confirms an ISO day after dropping its leading zero", () => {
+    const letter = "Due date: March 5, 2026";
+    const checked = applyQuoteChecks(
+      {
+        deadlines: [
+          {
+            date: "2026-03-05",
+            whatHappens: "Payment date",
+            sourceQuote: "Due date: March 5, 2026",
+          },
+        ],
+      },
+      letter
+    );
+
+    assert.equal(checked.deadlines.length, 1);
+    assert.equal(checked.deadlines[0].confirmed, true);
+  });
+
+  it("keeps the day and year apart when a space separates them", () => {
+    const letter = "Due date: March 15, 2026";
+    const checked = applyQuoteChecks(
+      {
+        deadlines: [
+          {
+            date: "March 15 2026",
+            whatHappens: "Payment date",
+            sourceQuote: "Due date: March 15, 2026",
+          },
+        ],
+      },
+      letter
+    );
+
+    assert.equal(checked.deadlines.length, 1);
+    assert.equal(checked.deadlines[0].confirmed, true);
+    assert.deepEqual(checked.unconfirmed, []);
+  });
+
   it("does not confirm a numeric date when the quote spells the month", () => {
     const checked = applyQuoteChecks(
       {
