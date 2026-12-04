@@ -110,30 +110,68 @@ function markExplained() {
   window.dispatchEvent(new CustomEvent("texligent-explained"));
 }
 
+function normalizeSpeech(value) {
+  return String(value)
+    .normalize("NFKC")
+    .replace(/[\u200B-\u200D\uFEFF]/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLowerCase();
+}
+
+function contained(spoken, value) {
+  const candidate = normalizeSpeech(value);
+  if (!candidate) return true;
+  return normalizeSpeech(spoken).includes(candidate);
+}
+
+function speechWords(value) {
+  return normalizeSpeech(value)
+    .replace(/[^\p{L}\p{N}\s$]/gu, " ")
+    .split(/\s+/)
+    .filter((word) => word.length > 3);
+}
+
+function alreadySaid(spoken, value) {
+  if (contained(spoken, value)) return true;
+  const words = speechWords(value);
+  if (words.length < 4) return false;
+  const said = new Set(speechWords(spoken));
+  const known = words.filter((word) => said.has(word)).length;
+  return known / words.length >= 0.5;
+}
+
 function speechScript(result, sample, language) {
   const english = language.toLowerCase().startsWith("en");
   const lines = [];
-  if (sample && english) lines.push("This is a sample, not your text.");
-  if (result.summary) lines.push(result.summary);
-  result.actions?.forEach((item) => {
-    if (item.step) lines.push(item.step);
-  });
-  result.deadlines?.forEach((item) => {
-    const line = [item.date, item.whatHappens].filter(Boolean).join(". ");
-    if (line) lines.push(line);
-  });
-  result.amounts?.forEach((item) => {
-    const line = [item.amount, item.whatFor].filter(Boolean).join(". ");
-    if (line) lines.push(line);
-  });
-  result.contacts?.forEach((item) => {
-    const line = [item.name, item.how].filter(Boolean).join(". ");
-    if (line) lines.push(line);
-  });
+  const say = (line) => {
+    const next = line?.trim();
+    if (!next || alreadySaid(lines.join(" "), next)) return;
+    lines.push(next);
+  };
+  const sayParts = (parts) => {
+    const fresh = parts.filter((part) => {
+      if (!part || alreadySaid(lines.join(" "), part)) return false;
+      const candidate = normalizeSpeech(part);
+      return !result.unclear?.some((note) => {
+        const later = normalizeSpeech(note || "");
+        return later !== candidate && later.includes(candidate);
+      });
+    });
+    if (fresh.length) lines.push(fresh.join(". "));
+  };
+
+  if (sample && english) say("This is a sample, not your text.");
+  say(result.summary);
+  result.actions?.forEach((item) => say(item.step));
+  result.deadlines?.forEach((item) => sayParts([item.date, item.whatHappens]));
+  result.amounts?.forEach((item) => sayParts([item.amount, item.whatFor]));
+  result.contacts?.forEach((item) => sayParts([item.name, item.how]));
   result.unclear?.forEach((item) => {
-    if (item) lines.push(item);
+    const next = item?.trim();
+    if (next && !contained(lines.join(" "), next)) lines.push(next);
   });
-  if (english) lines.push(DISCLAIMER);
+  if (english) say(DISCLAIMER);
   return lines.join("\n");
 }
 
