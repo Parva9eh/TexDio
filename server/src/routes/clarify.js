@@ -49,7 +49,7 @@ router.post(
     } else if (typeof req.body?.text === "string") {
       text = req.body.text;
     } else {
-      throw new AppError("Add a photo of the letter, or paste its text.", 400);
+      throw new AppError("Add a photo of the text, or paste it.", 400);
     }
 
     const result = await clarifyText({ text, language });
