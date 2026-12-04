@@ -80,6 +80,43 @@ export default function App() {
       productMode === "texligent"
         ? "Texligent: understand any text"
         : "TexDio — Image to Text & Audio";
+
+    const links = [
+      ...document.querySelectorAll("link[rel='icon'], link[rel='apple-touch-icon']"),
+    ];
+    const saved = links.map((link) => link.getAttribute("href"));
+    const texligentIcons = {
+      "/favicon.svg": "/favicon-texligent.svg",
+      "/favicon-32.png": "/favicon-texligent-32.png",
+      "/favicon.ico": "/favicon-texligent.ico",
+      "/apple-touch-icon.png": "/apple-touch-icon-texligent.png",
+    };
+    const added = [];
+    if (productMode === "texligent") {
+      for (const link of links) {
+        const next = texligentIcons[link.getAttribute("href")];
+        if (next) link.setAttribute("href", next);
+      }
+      for (const icon of [
+        { href: "/favicon-texligent-16.png", sizes: "16x16" },
+        { href: "/favicon-texligent-192.png", sizes: "192x192" },
+        { href: "/favicon-texligent-512.png", sizes: "512x512" },
+      ]) {
+        const link = document.createElement("link");
+        link.rel = "icon";
+        link.type = "image/png";
+        link.sizes = icon.sizes;
+        link.href = icon.href;
+        document.head.appendChild(link);
+        added.push(link);
+      }
+    }
+    return () => {
+      links.forEach((link, index) => {
+        if (saved[index]) link.setAttribute("href", saved[index]);
+      });
+      added.forEach((link) => link.remove());
+    };
   }, [productMode]);
   const [step, setStep] = useState(initialStep);
   const [regions, setRegions] = useState(FALLBACK_REGIONS);
