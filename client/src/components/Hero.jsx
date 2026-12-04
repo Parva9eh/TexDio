@@ -150,7 +150,51 @@ function TexligentHero() {
           </section>
         </div>
       )}
+      <ul className="hero-promises">
+        <li>
+          <PageLineIcon />
+          <span>Says what it is</span>
+        </li>
+        <li>
+          <PageBubbleIcon />
+          <span>Tells you what to do</span>
+        </li>
+        <li>
+          <DateLineIcon />
+          <span>Keeps dates and amounts exact</span>
+        </li>
+      </ul>
     </section>
+  );
+}
+
+function PageLineIcon() {
+  return (
+    <svg viewBox="0 0 32 32" aria-hidden="true">
+      <path d="M6 6h12.5L26 13.5V26H6z" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" />
+      <path d="M18.5 6V13.5H26" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" />
+      <path d="M10 19h8" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function PageBubbleIcon() {
+  return (
+    <svg viewBox="0 0 32 32" aria-hidden="true">
+      <path d="M6 6h12.5L26 13.5V26H6z" fill="#FAF7F2" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" />
+      <path d="M18.5 6V13.5H26" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" />
+      <path fill="#F2B544" d="M12 0h14a2.6 2.6 0 0 1 2.6 2.6v5.2a2.6 2.6 0 0 1-2.6 2.6h-3l-3 2.8c-.65.6-1.7.14-1.7-.72V10.4H12a2.6 2.6 0 0 1-2.6-2.6V2.6A2.6 2.6 0 0 1 12 0z" />
+    </svg>
+  );
+}
+
+function DateLineIcon() {
+  return (
+    <svg viewBox="0 0 32 32" aria-hidden="true">
+      <rect x="6" y="6" width="20" height="20" rx="2" fill="none" stroke="currentColor" strokeWidth="1.6" />
+      <path d="M6 12h20" fill="none" stroke="currentColor" strokeWidth="1.6" />
+      <path d="M10 21.5h12" fill="none" stroke="#F2B544" strokeWidth="2.4" strokeLinecap="round" />
+    </svg>
   );
 }
 
