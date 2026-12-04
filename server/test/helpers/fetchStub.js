@@ -8,7 +8,7 @@ function requestUrl(input) {
   return "";
 }
 
-function hostOf(input) {
+function requestTarget(input) {
   const raw = requestUrl(input);
   let url;
   try {
@@ -18,7 +18,12 @@ function hostOf(input) {
       `fetch stub: cannot read a host from ${raw || "that request"}. Refusing a real network call.`
     );
   }
-  return url.host;
+  return url;
+}
+
+function isLoopback(url) {
+  const name = url.hostname.replace(/^\[|\]$/g, "");
+  return name === "127.0.0.1" || name === "localhost" || name === "::1";
 }
 
 function handlerFor(host) {
@@ -26,7 +31,11 @@ function handlerFor(host) {
 }
 
 async function stubFetch(input, init) {
-  const host = hostOf(input);
+  const url = requestTarget(input);
+  if (isLoopback(url)) {
+    return originalFetch(input, init);
+  }
+  const host = url.host;
   const handler = handlerFor(host);
   if (typeof handler !== "function") {
     throw new Error(
