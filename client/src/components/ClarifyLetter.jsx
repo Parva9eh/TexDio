@@ -101,6 +101,11 @@ const SAMPLE_RESULT = {
   unconfirmed: [],
 };
 
+const STAGE_LABEL = {
+  reading: "Reading the photo…",
+  writing: "Writing it in plain language…",
+};
+
 function markExplained() {
   window.dispatchEvent(new CustomEvent("texligent-explained"));
 }
@@ -293,6 +298,7 @@ export default function ClarifyLetter() {
   const [language, setLanguage] = useState("en-CA");
   const [accepted, setAccepted] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [stage, setStage] = useState("");
   const [error, setError] = useState("");
   const [result, setResult] = useState(null);
   const [sample, setSample] = useState(false);
@@ -376,6 +382,7 @@ export default function ClarifyLetter() {
       return;
     }
     setLoading(true);
+    setStage(file ? "reading" : "writing");
     setError("");
     setResult(null);
     setCopied(false);
@@ -385,6 +392,7 @@ export default function ClarifyLetter() {
         file: image,
         text: file ? undefined : text.trim(),
         language,
+        onStage: setStage,
       });
       setSample(false);
       setResult(next);
@@ -394,6 +402,7 @@ export default function ClarifyLetter() {
       setError(err.message || "We couldn't clarify that text.");
     } finally {
       setLoading(false);
+      setStage("");
     }
   }
 
@@ -551,8 +560,13 @@ export default function ClarifyLetter() {
               {error}
             </p>
           ) : null}
+          {loading ? (
+            <p className="clarify-status" role="status">
+              {STAGE_LABEL[stage] || STAGE_LABEL.writing}
+            </p>
+          ) : null}
           <button type="submit" className="clarify-next" disabled={loading}>
-            {loading ? "Clarifying…" : "Clarify"}
+            Clarify
           </button>
         </div>
       )}

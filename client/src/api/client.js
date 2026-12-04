@@ -122,19 +122,83 @@ export function getJob(id) {
   });
 }
 
-export function clarifyLetter({ file, text, language }) {
-  if (file) {
-    const formData = new FormData();
-    formData.append("file", file);
-    formData.append("language", language);
-    return request("/clarify", { method: "POST", body: formData });
+function clarifyNetworkError() {
+  return new Error(
+    import.meta.env.PROD
+      ? "Can't reach the TexDio API. Check VITE_API_URL and that the backend is deployed."
+      : "Can't reach the TexDio server. Run npm run dev from the project root."
+  );
+}
+
+export async function clarifyLetter({ file, text, language, onStage }) {
+  const headers = { Accept: "application/x-ndjson" };
+  let response;
+  try {
+    if (file) {
+      const formData = new FormData();
+      formData.append("file", file);
+      formData.append("language", language);
+      response = await fetch(`${API_BASE}/clarify`, {
+        method: "POST",
+        credentials: "include",
+        headers,
+        body: formData,
+      });
+    } else {
+      response = await fetch(`${API_BASE}/clarify`, {
+        method: "POST",
+        credentials: "include",
+        headers: { ...headers, "Content-Type": "application/json" },
+        body: JSON.stringify({ text, language }),
+      });
+    }
+  } catch {
+    throw clarifyNetworkError();
   }
 
-  return request("/clarify", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ text, language }),
-  });
+  if (!response.ok) {
+    const data = await response.json().catch(() => null);
+    throw new Error(buildApiError(response, data));
+  }
+
+  const type = response.headers.get("content-type") || "";
+  if (type.includes("application/json")) {
+    return response.json();
+  }
+  if (!response.body) {
+    throw new Error("Something went wrong. Please try again.");
+  }
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  let result = null;
+
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    const lines = buffer.split("\n");
+    buffer = lines.pop() ?? "";
+    for (const line of lines) {
+      const trimmed = line.trim();
+      if (!trimmed) continue;
+      let event;
+      try {
+        event = JSON.parse(trimmed);
+      } catch {
+        throw new Error("Something went wrong. Please try again.");
+      }
+      if (event.error) throw new Error(event.error);
+      if (event.stage) onStage?.(event.stage);
+      if (event.result) result = event.result;
+    }
+  }
+
+  if (!result) {
+    throw new Error("Something went wrong. Please try again.");
+  }
+  return result;
 }
 
 export async function createJobFromFile(file) {

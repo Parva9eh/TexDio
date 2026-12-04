@@ -25,6 +25,21 @@ const clarifyLimiter = createRateLimiter({
   message: "Clarify limit reached for this hour. Please try again later.",
 });
 
+function wantsStageStream(req) {
+  return (req.get("Accept") || "").includes("application/x-ndjson");
+}
+
+function beginStages(res) {
+  res.status(200);
+  res.setHeader("Content-Type", "application/x-ndjson; charset=utf-8");
+  res.setHeader("Cache-Control", "no-store");
+  res.flushHeaders();
+}
+
+function writeStage(res, stage) {
+  res.write(`${JSON.stringify({ stage })}\n`);
+}
+
 async function readUploadBuffer(file) {
   if (Buffer.isBuffer(file?.data) && file.data.length > 0) return file.data;
   if (typeof file?.tempFilePath === "string" && file.tempFilePath) {
@@ -39,20 +54,35 @@ router.post(
   asyncHandler(async (req, res) => {
     const language = parseClarifyLanguage(req.body?.language);
     const file = req.files?.file;
+    const stream = wantsStageStream(req);
 
     let text;
     if (file) {
       assertAllowedImageUpload(file);
+      if (stream) {
+        beginStages(res);
+        writeStage(res, "reading");
+      }
       const image = await prepareClarifyImage(await readUploadBuffer(file));
       const ocr = await extractTextFromBuffer(image);
       text = ocr.text;
+      if (stream) writeStage(res, "writing");
     } else if (typeof req.body?.text === "string") {
       text = req.body.text;
+      if (stream) {
+        beginStages(res);
+        writeStage(res, "writing");
+      }
     } else {
       throw new AppError("Add a photo of the text, or paste it.", 400);
     }
 
     const result = await clarifyText({ text, language });
+    if (stream) {
+      res.write(`${JSON.stringify({ result })}\n`);
+      res.end();
+      return;
+    }
     res.json(result);
   })
 );

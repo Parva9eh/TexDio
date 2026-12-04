@@ -11,6 +11,15 @@ export function errorHandler(err, _req, res, _next) {
       ? PublicMessages.GENERIC_RETRY
       : (err.message ?? PublicMessages.GENERIC);
 
+  if (res.headersSent) {
+    const type = String(res.getHeader("Content-Type") || "");
+    if (!res.writableEnded && type.includes("application/x-ndjson")) {
+      res.write(`${JSON.stringify({ error: message })}\n`);
+      res.end();
+    }
+    return;
+  }
+
   res.status(status).json({
     error: message,
     ...(process.env.NODE_ENV === "development" && { stack: err.stack }),

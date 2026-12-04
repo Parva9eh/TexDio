@@ -468,6 +468,12 @@ body:has(.app--texligent) {
   color: var(--color-key-text);
 }
 
+.clarify-status {
+  margin: 0;
+  color: var(--color-primary);
+  font-weight: 600;
+}
+
 .clarify-pair {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
