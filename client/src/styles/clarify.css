@@ -121,10 +121,38 @@ body:has(.app--texligent) {
 }
 
 .app--texligent .hero--calm .hero__desc {
+  max-width: none;
   font-size: var(--text-body);
   line-height: 1.6;
   color: var(--color-text-muted);
   opacity: 1;
+}
+
+.app--texligent .texligent-frame {
+  flex: 1;
+  width: min(100%, var(--content-max));
+  margin-inline: auto;
+}
+
+@media (min-width: 900px) {
+  .app--texligent .texligent-frame {
+    width: min(100%, 1040px);
+  }
+
+  .app--texligent .texligent-frame:not(:has(.sample-preview)) .main {
+    max-width: var(--content-max);
+  }
+
+  .app--texligent .hero--calm .hero__desc {
+    white-space: nowrap;
+  }
+}
+
+.app--texligent .texligent-frame .hero--calm,
+.app--texligent .texligent-frame .main {
+  width: 100%;
+  max-width: none;
+  margin-inline: 0;
 }
 
 .hero-promises {

@@ -271,15 +271,21 @@ export default function App() {
         onPrivacyClick={() => setPrivacyOpen(true)}
         productMode={productMode}
       />
+      {productMode === "texligent" ? (
+        <div className="texligent-frame">
+          <Hero productMode={productMode} />
+          <main className="main">
+            <div className="card card-enter">
+              <ClarifyLetter />
+            </div>
+          </main>
+        </div>
+      ) : (
+      <>
       <Hero productMode={productMode} />
-      {productMode === "texdio" && <FeatureStrip />}
+      <FeatureStrip />
 
       <main className="main">
-        {productMode === "texligent" ? (
-          <div className="card card-enter">
-            <ClarifyLetter />
-          </div>
-        ) : (
         <div className={`card card-enter card--step-${step}`}>
           <Stepper
             steps={STEPS}
@@ -360,8 +366,9 @@ export default function App() {
             )}
           </div>
         </div>
-        )}
       </main>
+      </>
+      )}
 
       {productMode === "texdio" && (
       <section className="info-section" aria-label="About TexDio">
