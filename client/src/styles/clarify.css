@@ -31,7 +31,9 @@ body:has(.app--texligent) {
   --text-hero: clamp(1.75rem, 6vw, 2.5rem);
   --shadow: 0 10px 28px rgba(31, 42, 46, 0.06);
   --shadow-sm: none;
-  background: var(--color-bg);
+  background-color: var(--color-bg);
+  background-image: radial-gradient(rgba(31, 42, 46, 0.035) 0.65px, transparent 0.65px);
+  background-size: 3px 3px;
   color: var(--color-text);
   font-family: var(--font-sans);
   font-size: var(--text-body);
@@ -91,6 +93,16 @@ body:has(.app--texligent) {
   transform: translateX(-50%) rotate(-45deg);
 }
 
+.wordmark.is-pop .wordmark__dot {
+  animation: wordmark-pop 400ms ease;
+}
+
+@keyframes wordmark-pop {
+  0% { transform: translateX(-50%) rotate(-45deg) scale(1); }
+  40% { transform: translateX(-50%) rotate(-45deg) scale(1.45); }
+  100% { transform: translateX(-50%) rotate(-45deg) scale(1); }
+}
+
 .app--texligent .hero--calm {
   height: auto;
   overflow: visible;
@@ -118,6 +130,7 @@ body:has(.app--texligent) {
 .app--texligent .card {
   border: 1px solid var(--color-border);
   box-shadow: var(--shadow);
+  overflow: visible;
 }
 
 .app--texligent .footer {
@@ -247,7 +260,10 @@ body:has(.app--texligent) {
 }
 
 .clarify-progress button:disabled {
-  opacity: 0.45;
+  opacity: 1;
+  color: var(--color-text-muted);
+  border-style: dashed;
+  background: transparent;
 }
 
 .clarify-panel,
@@ -452,6 +468,64 @@ body:has(.app--texligent) {
   color: var(--color-key-text);
 }
 
+.clarify-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.2rem;
+  width: 100%;
+  min-height: 48px;
+  padding: 0.35rem 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+}
+
+.clarify-pair__bridge {
+  display: none;
+}
+
+.clarify-pair__source {
+  min-width: 0;
+  opacity: 0.9;
+}
+
+.clarify-pair.is-lit .clarify-pair__source {
+  opacity: 1;
+}
+
+.clarify-pair__note {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.15rem;
+  min-width: 0;
+}
+
+@media (min-width: 800px) {
+  .clarify-key {
+    transform: rotate(-1deg);
+    margin-block: 0.4rem;
+  }
+
+  .clarify-pair {
+    grid-template-columns: minmax(0, 1.15fr) 1.35rem minmax(0, 0.85fr);
+    column-gap: 0.35rem;
+    align-items: center;
+  }
+
+  .clarify-pair__bridge {
+    display: block;
+    height: 1px;
+    background: #f2b544;
+  }
+
+  .clarify-pair--open .clarify-pair__bridge {
+    background: var(--color-border);
+  }
+}
+
 .clarify-card h3,
 .clarify-key h3 {
   margin: 0 0 0.55rem;
@@ -474,16 +548,103 @@ body:has(.app--texligent) {
   padding-inline-start: 1.25rem;
 }
 
-.clarify-what {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  gap: 0.55rem 0.7rem;
+.clarify-lede {
+  max-width: 36ch;
+  margin: 0.45rem 0 0;
+  font-family: var(--font-display);
+  font-size: clamp(1.35rem, 3vw, 1.75rem);
+  font-weight: 600;
+  line-height: 1.3;
 }
 
-.clarify-what p {
-  flex: 1 1 12rem;
+.clarify-note {
+  display: block;
+  max-width: 60ch;
+  margin: 0.2rem 0 0;
+  color: var(--color-text-muted);
+  font-size: 1rem;
+  font-weight: 400;
+}
+
+.clarify-key .clarify-note {
+  color: var(--color-key-text);
+}
+
+.clarify-fact {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.15rem;
+  width: 100%;
+  min-height: 48px;
+  padding: 0.45rem 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+}
+
+.clarify-fact__value {
+  font-size: 1.5rem;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.clarify-key ul {
+  list-style: none;
+  padding-inline-start: 0;
+}
+
+.clarify-example,
+.clarify-textlink {
+  align-self: flex-start;
+  min-height: 48px;
+  padding: 0.35rem 0.15rem;
+  border: 0;
+  background: transparent;
+  color: var(--color-primary);
+  font: inherit;
+  font-weight: 600;
+  text-align: start;
+}
+
+.clarify-example {
+  color: var(--color-text-muted);
+}
+
+.clarify-sample {
   margin: 0;
+  color: var(--color-text-muted);
+  font-size: 0.9375rem;
+}
+
+.clarify-photo__narrow {
+  display: none;
+}
+
+.clarify-photo.is-quiet {
+  background: transparent;
+  color: var(--color-primary);
+  border: 2px solid var(--color-primary);
+}
+
+.clarify-result.is-rtl {
+  font-family: Vazirmatn, "Atkinson Hyperlegible Next", system-ui, sans-serif;
+}
+
+.clarify-result.is-rtl .clarify-lede {
+  font-family: Fraunces, Vazirmatn, Georgia, serif;
+}
+
+@media (max-width: 640px) {
+  .clarify-photo__wide {
+    display: none;
+  }
+
+  .clarify-photo__narrow {
+    display: inline;
+  }
 }
 
 .clarify-chip {
@@ -498,29 +659,36 @@ body:has(.app--texligent) {
   font-weight: 600;
 }
 
-.clarify-found {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0.35rem 0.5rem;
-  margin: 0.35rem 0 0;
-  color: var(--color-text-muted);
-  font-size: 0.9375rem;
-}
-
-.clarify-key .clarify-found {
-  color: var(--color-key-text);
-}
-
-.clarify-found__mark {
-  color: var(--color-success);
-  font-weight: 700;
-}
-
 .clarify-quote {
-  flex: 1 1 100%;
-  margin: 0;
+  display: block;
+  quotes: none;
+  max-width: 60ch;
+  margin: 0.4rem 0 0;
+  overflow-wrap: anywhere;
+  border-radius: 0.15rem;
+  font-size: 1.35rem;
   font-style: normal;
+  font-weight: 600;
+  line-height: 1.45;
+  text-decoration: underline;
+  text-decoration-color: #f2b544;
+  text-decoration-thickness: 0.12em;
+  text-underline-offset: 0.16em;
+  transition: background-color 150ms ease;
+}
+
+.clarify-quote::before,
+.clarify-quote::after {
+  content: none;
+}
+
+.clarify-quote.is-lit {
+  background-color: rgba(242, 181, 68, 0.45);
+}
+
+.clarify-quote--open {
+  font-weight: 500;
+  text-decoration: none;
 }
 
 .clarify-disclaimer {

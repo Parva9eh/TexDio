@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { clarifyLetter } from "../api/client.js";
 import { FALLBACK_REGIONS } from "../config/regions.js";
-import { isImageFile } from "../utils/imageFile.js";
+import { CLARIFY_PHOTO_ACCEPT, isClarifyPhoto } from "../utils/imageFile.js";
 
 const DISCLAIMER = "Not legal advice. If it's important, confirm with the sender.";
 
@@ -72,38 +72,97 @@ function resultText(result) {
   return lines.join("\n");
 }
 
-function Quote({ children }) {
-  if (!children) return null;
-  return <q className="clarify-quote">{children}</q>;
+const SAMPLE_RESULT = {
+  documentType: "utility bill",
+  from: "Northshore Power",
+  summary: "This is a sample power bill. It says $86.40 is due on March 15, 2026.",
+  actions: [
+    {
+      step: "The text says this amount is due.",
+      sourceQuote: "Totall amount due: $86.40",
+    },
+  ],
+  deadlines: [
+    {
+      date: "March 15, 2026",
+      whatHappens: "Payment date written on the bill",
+      sourceQuote: "Pay by March 15, 2026",
+    },
+  ],
+  amounts: [
+    {
+      amount: "$86.40",
+      whatFor: "Total on the bill",
+      sourceQuote: "Totall amount due: $86.40",
+    },
+  ],
+  contacts: [],
+  unclear: ["The bill spells total as Totall."],
+  unconfirmed: [],
+};
+
+function markExplained() {
+  window.dispatchEvent(new CustomEvent("texligent-explained"));
 }
 
-function Found({ children }) {
+function SourceQuote({ children, lit, confirmed = true }) {
   if (!children) return null;
-  return (
-    <p className="clarify-found">
-      <span className="clarify-found__mark" aria-hidden="true">
-        ✓
+  const className = [
+    "clarify-quote",
+    confirmed ? "" : "clarify-quote--open",
+    lit ? "is-lit" : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+  return <q className={className}>{children}</q>;
+}
+
+function MarginPair({ quote, note, lit, confirmed = true, onToggle }) {
+  const className = [
+    "clarify-pair",
+    confirmed ? "" : "clarify-pair--open",
+    lit ? "is-lit" : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+  const inner = (
+    <>
+      <span className="clarify-pair__source">
+        <SourceQuote lit={lit} confirmed={confirmed}>
+          {quote}
+        </SourceQuote>
       </span>
-      <span>Found in the text</span>
-      <Quote>{children}</Quote>
-    </p>
+      <span className="clarify-pair__bridge" aria-hidden="true" />
+      <span className="clarify-pair__note">{note}</span>
+    </>
+  );
+  if (!onToggle) return <div className={className}>{inner}</div>;
+  return (
+    <button type="button" className={className} aria-pressed={Boolean(lit)} onClick={onToggle}>
+      {inner}
+    </button>
   );
 }
 
-function Result({ result, onCopy, onStartOver, copied, rtl }) {
+function Result({ result, onCopy, onStartOver, copied, rtl, sample }) {
+  const [lit, setLit] = useState("");
   const hasKeyFacts =
     (result.deadlines?.length ?? 0) > 0 || (result.amounts?.length ?? 0) > 0;
 
+  function toggleLit(quote) {
+    if (!quote) return;
+    setLit((current) => (current === quote ? "" : quote));
+  }
+
   return (
-    <div className="clarify-result" dir={rtl ? "rtl" : "ltr"}>
+    <div className={rtl ? "clarify-result is-rtl" : "clarify-result"} dir={rtl ? "rtl" : "ltr"}>
+      {sample ? <p className="clarify-sample">This is a sample, not your text.</p> : null}
       <section className="clarify-card">
         <h3>What this is</h3>
-        <div className="clarify-what">
-          {result.documentType ? (
-            <span className="clarify-chip">{result.documentType}</span>
-          ) : null}
-          <p>{result.summary || result.from || "Text"}</p>
-        </div>
+        {result.documentType ? (
+          <span className="clarify-chip">{result.documentType}</span>
+        ) : null}
+        <p className="clarify-lede">{result.summary || result.from || "Text"}</p>
         {result.from ? <p className="clarify-from">From {result.from}</p> : null}
       </section>
 
@@ -113,8 +172,11 @@ function Result({ result, onCopy, onStartOver, copied, rtl }) {
           <ol className="clarify-steps-list">
             {result.actions.map((item) => (
               <li key={`${item.step}-${item.sourceQuote}`}>
-                <p>{item.step}</p>
-                <Quote>{item.sourceQuote}</Quote>
+                <MarginPair
+                  quote={item.sourceQuote}
+                  lit={lit === item.sourceQuote}
+                  note={<span className="clarify-note">{item.step}</span>}
+                />
               </li>
             ))}
           </ol>
@@ -124,32 +186,40 @@ function Result({ result, onCopy, onStartOver, copied, rtl }) {
       {hasKeyFacts && (
         <section className="clarify-key">
           <h3>Deadlines and amounts</h3>
-          {result.deadlines?.length > 0 && (
-            <ul>
-              {result.deadlines.map((item) => (
-                <li key={`${item.date}-${item.sourceQuote}`}>
-                  <p>
-                    <strong>{item.date}</strong>
-                    {item.whatHappens ? ` — ${item.whatHappens}` : ""}
-                  </p>
-                  <Found>{item.sourceQuote}</Found>
-                </li>
-              ))}
-            </ul>
-          )}
-          {result.amounts?.length > 0 && (
-            <ul>
-              {result.amounts.map((item) => (
-                <li key={`${item.amount}-${item.sourceQuote}`}>
-                  <p>
-                    <strong>{item.amount}</strong>
-                    {item.whatFor ? ` — ${item.whatFor}` : ""}
-                  </p>
-                  <Found>{item.sourceQuote}</Found>
-                </li>
-              ))}
-            </ul>
-          )}
+          <ul>
+            {result.deadlines?.map((item) => (
+              <li key={`${item.date}-${item.sourceQuote}`}>
+                <MarginPair
+                  quote={item.sourceQuote}
+                  lit={lit === item.sourceQuote}
+                  onToggle={() => toggleLit(item.sourceQuote)}
+                  note={
+                    <>
+                      <span className="clarify-fact__value">{item.date}</span>
+                      {item.whatHappens ? (
+                        <span className="clarify-note">{item.whatHappens}</span>
+                      ) : null}
+                    </>
+                  }
+                />
+              </li>
+            ))}
+            {result.amounts?.map((item) => (
+              <li key={`${item.amount}-${item.sourceQuote}`}>
+                <MarginPair
+                  quote={item.sourceQuote}
+                  lit={lit === item.sourceQuote}
+                  onToggle={() => toggleLit(item.sourceQuote)}
+                  note={
+                    <>
+                      <span className="clarify-fact__value">{item.amount}</span>
+                      {item.whatFor ? <span className="clarify-note">{item.whatFor}</span> : null}
+                    </>
+                  }
+                />
+              </li>
+            ))}
+          </ul>
         </section>
       )}
 
@@ -159,11 +229,15 @@ function Result({ result, onCopy, onStartOver, copied, rtl }) {
           <ul>
             {result.contacts.map((item) => (
               <li key={`${item.name}-${item.how}-${item.sourceQuote}`}>
-                <p>
-                  <strong>{item.name}</strong>
-                  {item.how ? ` — ${item.how}` : ""}
-                </p>
-                <Quote>{item.sourceQuote}</Quote>
+                <MarginPair
+                  quote={item.sourceQuote}
+                  note={
+                    <span className="clarify-note">
+                      <strong>{item.name}</strong>
+                      {item.how ? ` — ${item.how}` : ""}
+                    </span>
+                  }
+                />
               </li>
             ))}
           </ul>
@@ -187,8 +261,11 @@ function Result({ result, onCopy, onStartOver, copied, rtl }) {
           <ul>
             {result.unconfirmed.map((item) => (
               <li key={`${item.kind}-${item.sourceQuote}`}>
-                <p>Couldn't confirm this. Check the original.</p>
-                <Quote>{item.sourceQuote}</Quote>
+                <MarginPair
+                  quote={item.sourceQuote}
+                  confirmed={false}
+                  note={<span className="clarify-note">Couldn't confirm this. Check the original.</span>}
+                />
               </li>
             ))}
           </ul>
@@ -196,10 +273,10 @@ function Result({ result, onCopy, onStartOver, copied, rtl }) {
       )}
 
       <div className="clarify-actions">
-        <button type="button" className="clarify-action" onClick={onCopy}>
+        <button type="button" className="clarify-textlink" onClick={onCopy}>
           {copied ? "Copied" : "Copy"}
         </button>
-        <button type="button" className="clarify-action" onClick={onStartOver}>
+        <button type="button" className="clarify-textlink" onClick={onStartOver}>
           Start over
         </button>
       </div>
@@ -218,6 +295,7 @@ export default function ClarifyLetter() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [result, setResult] = useState(null);
+  const [sample, setSample] = useState(false);
   const [step, setStep] = useState("add");
   const [copied, setCopied] = useState(false);
 
@@ -236,7 +314,7 @@ export default function ClarifyLetter() {
       setPreview("");
       return;
     }
-    if (!isImageFile(nextFile)) {
+    if (!isClarifyPhoto(nextFile)) {
       setFile(null);
       setPreview("");
       setError("That format is in development. Paste the text for now.");
@@ -266,9 +344,23 @@ export default function ClarifyLetter() {
     setText("");
     setShowPaste(false);
     setResult(null);
+    setSample(false);
     setError("");
     setCopied(false);
     setStep("add");
+  }
+
+  function tryExample() {
+    if (preview) URL.revokeObjectURL(preview);
+    setFile(null);
+    setPreview("");
+    setText("");
+    setError("");
+    setCopied(false);
+    setSample(true);
+    setResult(SAMPLE_RESULT);
+    setStep("understand");
+    markExplained();
   }
 
   async function handleSubmit(event) {
@@ -294,8 +386,10 @@ export default function ClarifyLetter() {
         text: file ? undefined : text.trim(),
         language,
       });
+      setSample(false);
       setResult(next);
       setStep("understand");
+      markExplained();
     } catch (err) {
       setError(err.message || "We couldn't clarify that text.");
     } finally {
@@ -314,6 +408,7 @@ export default function ClarifyLetter() {
 
   return (
     <form className="clarify" onSubmit={handleSubmit}>
+      {step !== "understand" && (
       <ol className="clarify-progress" aria-label="Steps">
         {STEPS.map((item, index) => {
           const locked = item.id === "understand" && !result;
@@ -341,19 +436,22 @@ export default function ClarifyLetter() {
           );
         })}
       </ol>
+      )}
 
       {step === "add" && (
         <div className="clarify-panel">
-          <label className="clarify-photo">
+          <label className={hasLetter ? "clarify-photo is-quiet" : "clarify-photo"}>
             <input
               type="file"
+              accept={CLARIFY_PHOTO_ACCEPT}
               onChange={(event) => {
                 chooseFile(event.target.files?.[0] ?? null);
                 event.target.value = "";
               }}
             />
             <UploadIcon />
-            Upload a file
+            <span className="clarify-photo__wide">Upload a file</span>
+            <span className="clarify-photo__narrow">Take a photo or upload</span>
           </label>
           {file ? (
             <p className="clarify-file">{file.name}</p>
@@ -390,14 +488,19 @@ export default function ClarifyLetter() {
           {file && text.trim() ? (
             <p className="clarify-hint">The file will be used. The pasted text stays here if you remove the file.</p>
           ) : null}
+          <button type="button" className="clarify-example" onClick={tryExample}>
+            No letter handy? Try an example
+          </button>
           {error ? (
             <p className="clarify-error" role="alert">
               {error}
             </p>
           ) : null}
-          <button type="button" className="clarify-next clarify-next--quiet" onClick={goToCheck}>
-            Continue
-          </button>
+          {hasLetter ? (
+            <button type="button" className="clarify-next" onClick={goToCheck}>
+              Continue
+            </button>
+          ) : null}
         </div>
       )}
 
@@ -458,6 +561,7 @@ export default function ClarifyLetter() {
         <Result
           result={result}
           rtl={isRtl(language)}
+          sample={sample}
           copied={copied}
           onCopy={copyResult}
           onStartOver={startOver}
