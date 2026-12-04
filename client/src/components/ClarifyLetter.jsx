@@ -525,13 +525,21 @@ export default function ClarifyLetter() {
       {step !== "understand" && (
       <ol className="clarify-progress" aria-label="Steps">
         {STEPS.map((item, index) => {
+          const currentIndex = STEPS.findIndex((entry) => entry.id === step);
           const locked = item.id === "understand" && !result;
           const current = step === item.id;
+          const upcoming = index > currentIndex;
+          const className = [
+            current ? "is-current" : "",
+            upcoming ? "is-upcoming" : "",
+          ]
+            .filter(Boolean)
+            .join(" ");
           return (
             <li key={item.id}>
               <button
                 type="button"
-                className={current ? "is-current" : undefined}
+                className={className || undefined}
                 aria-current={current ? "step" : undefined}
                 disabled={locked}
                 onClick={() => {

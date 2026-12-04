@@ -264,7 +264,8 @@ body:has(.app--texligent) {
   }
 }
 
-.clarify-progress button:disabled {
+.clarify-progress button:disabled,
+.clarify-progress button.is-upcoming {
   opacity: 1;
   color: var(--color-text-muted);
   border-style: dashed;
