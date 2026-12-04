@@ -642,7 +642,7 @@ export default function ClarifyLetter() {
               Text explained by xAI Grok
             </li>
           </ul>
-          <p className="clarify-cover">Cover your SIN and account numbers first.</p>
+          <p className="clarify-cover">Cover your personal info first.</p>
           <label className="clarify-check">
             <input
               type="checkbox"
@@ -652,7 +652,7 @@ export default function ClarifyLetter() {
                 if (event.target.checked) setError("");
               }}
             />
-            <span>I have covered personal numbers, or this is a sample.</span>
+            <span>I have covered personal info, or this is a sample.</span>
           </label>
           <label className="clarify-field" htmlFor="clarify-language">
             Plain language
