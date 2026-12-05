@@ -28,6 +28,7 @@ function tokensMatch(expected, provided) {
 export function requireJob({
   ready = false,
   owner = true,
+  headerOnly = false,
   readyMessage = PublicMessages.JOB_NOT_READY,
 } = {}) {
   return async (req, _res, next) => {
@@ -39,7 +40,7 @@ export function requireJob({
 
       if (owner) {
         const headerToken = extractOwnerToken(req);
-        const cookieToken = readOwnerCookie(req, job.id);
+        const cookieToken = headerOnly ? null : readOwnerCookie(req, job.id);
         const ok =
           tokensMatch(job.ownerToken, headerToken) ||
           tokensMatch(job.ownerToken, cookieToken);

@@ -150,13 +150,6 @@ function modelFailure(status, code) {
   return error;
 }
 
-function safeDetail(message, letter) {
-  if (typeof message !== "string" || !message.trim()) return "";
-  const sample = letter.slice(0, 80);
-  if (sample && message.includes(sample)) return "";
-  return message.trim().slice(0, 200);
-}
-
 export async function clarifyText({ text, language = "en-CA" }) {
   if (typeof text !== "string") {
     throw new AppError("Add a photo of the text, or paste it.", 400);
@@ -228,15 +221,10 @@ export async function clarifyText({ text, language = "en-CA" }) {
         : typeof apiError?.type === "string"
           ? apiError.type
           : "";
-    const detail = safeDetail(apiError?.message, letter);
     console.error(
-      `Clarify model error status=${response.status} code=${code || "unknown"}${
-        detail ? ` detail=${detail}` : ""
-      }`
+      `Clarify model error status=${response.status} code=${code || "unknown"}`
     );
-    const failure = modelFailure(response.status === 429 ? 429 : 502, code);
-    if (detail) failure.detail = detail;
-    throw failure;
+    throw modelFailure(response.status === 429 ? 429 : 502, code);
   }
 
   const content = payload?.choices?.[0]?.message?.content;

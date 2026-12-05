@@ -216,7 +216,7 @@ DEMO_MODE=false
 
 | File | Used by | Purpose |
 | ---- | ------- | ------- |
-| `server/.env.example` | Express API (local + Render) | Azure keys, `XAI_API_KEY`, `XAI_MODEL`, `CLARIFY_MAX_PER_HOUR`, `CLARIFY_SPEAK_MAX_PER_HOUR`, `CLARIFY_DAILY_MAX`, `CLIENT_URL`, `DEMO_MODE` |
+| `server/.env.example` | Express API (local + Render) | Azure keys, `XAI_API_KEY`, `XAI_MODEL`, `CLARIFY_MAX_PER_HOUR`, `CLARIFY_SPEAK_MAX_PER_HOUR`, `CLARIFY_DAILY_MAX`, `JOBS_ENABLED`, `CLIENT_URL`, `DEMO_MODE` |
 | `client/.env.example` | Vite (Vercel) | `VITE_API_URL` — baked in at build time |
 
 Local dev does not need `client/.env` — Vite proxies `/api` to `localhost:8080`.
@@ -318,7 +318,7 @@ That build command is a **safety net**: if unit tests or typecheck fail, Render 
 4. **Environment** → add variables (use your real Azure values):
 
 ```env
-CLIENT_URL=https://YOUR-APP.vercel.app,https://*.vercel.app
+CLIENT_URL=https://texligent.vercel.app,https://texdio.vercel.app
 
 AZURE_VISION_ENDPOINT=https://<your-resource>.cognitiveservices.azure.com
 AZURE_VISION_KEY=...
@@ -512,7 +512,7 @@ CI also runs on a push to `clarify`. The Actions production Vercel deploy does n
 
 - [ ] Azure F0 keys on Render (never in git or Vercel)
 - [ ] `DEMO_MODE=true` on Render
-- [ ] `CLIENT_URL` includes your Vercel URL and `https://*.vercel.app` (preview deploys)
+- [ ] `CLIENT_URL` lists exact origins, such as `https://texligent.vercel.app` and `https://texdio.vercel.app`
 - [ ] `VITE_API_URL` on Vercel ends with `/api`
 - [ ] `/api/health` returns 200 on Render
 - [ ] Sample upload returns 201 on Render
@@ -652,7 +652,7 @@ Set `DEMO_MODE=true` in `server/.env` when strangers can use your deployment (po
 
 ```env
 DEMO_MODE=true
-CLIENT_URL=https://YOUR-APP.vercel.app,https://*.vercel.app
+CLIENT_URL=https://texligent.vercel.app,https://texdio.vercel.app
 ```
 
 On Render, set these in the dashboard **Environment** tab and redeploy. Locally, restart the server after changing `server/.env`.
@@ -757,7 +757,7 @@ A healthy setup returns `201` with extracted text.
 
 ### Production: CORS error in the browser
 
-Render `CLIENT_URL` must include your exact Vercel URL. Add `https://*.vercel.app` for preview deployments. Redeploy the API after changing env vars.
+Render `CLIENT_URL` must list exact origins. A wildcard is ignored. In demo mode, `https://texligent.vercel.app` and `https://texdio.vercel.app` are allowed as well. Redeploy the API after changing env vars.
 
 ### Production: API 404 or “check VITE_API_URL”
 

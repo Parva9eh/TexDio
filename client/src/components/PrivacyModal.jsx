@@ -83,22 +83,23 @@ export default function PrivacyModal({ open, onClose, productMode = "texdio" }) 
           {productMode === "texligent" ? (
             <>
               <p>
-                Texligent explains text and does not keep a copy. There is no
-                account and no share link.
+                Texligent explains text. These screens do not create an account
+                or a share link, and they do not keep the photo, the words, or
+                the Listen audio.
               </p>
               <ul>
                 <li>
                   <strong>A photo</strong> is sent to Microsoft Azure so the words
-                  can be read. The photo is not stored.
+                  can be read. Texligent does not keep the photo.
                 </li>
                 <li>
                   <strong>The words</strong> are sent to xAI Grok to write the
-                  plain-language version. The text is not stored.
+                  plain-language version. Texligent does not keep them.
                 </li>
                 <li>
                   <strong>Listen</strong> sends the explanation to xAI Grok to be
-                  spoken, or to Microsoft Azure, depending on the language. The
-                  audio is not stored.
+                  spoken, or to Microsoft Azure, depending on the language.
+                  Texligent does not keep the audio.
                 </li>
                 <li>
                   <strong>Pasted text</strong> is sent to xAI Grok. For some
@@ -113,6 +114,14 @@ export default function PrivacyModal({ open, onClose, productMode = "texdio" }) 
                   medical, or financial advice.
                 </li>
               </ul>
+              <p>
+                The server passes that text on and does not write it to disk or
+                to its logs. Microsoft and xAI have their own retention rules.
+              </p>
+              <p>
+                This same API can still store text and create a share link for
+                TexDio.
+              </p>
               <p>
                 The source is on{" "}
                 <a href={CLARIFY_SOURCE} target="_blank" rel="noopener noreferrer">

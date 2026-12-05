@@ -35,7 +35,7 @@ const ttsLimiter = createRateLimiter({
 router.post(
   "/speech",
   ttsLimiter,
-  requireReadyJob(),
+  requireReadyJob({ headerOnly: true }),
   asyncHandler(async (req, res) => {
     const job = req.job;
     const { voice, language } = assertValidVoiceLanguage(
@@ -66,7 +66,7 @@ router.post(
 router.post(
   "/speech/preview",
   ttsLimiter,
-  requireReadyJob(),
+  requireReadyJob({ headerOnly: true }),
   asyncHandler(async (req, res) => {
     if (demoConfig.enabled && demoConfig.disableVoicePreviewApi) {
       throw new AppError(
@@ -114,7 +114,7 @@ router.post(
 router.post(
   "/speech/listen",
   ttsLimiter,
-  requireReadyJob(),
+  requireReadyJob({ headerOnly: true }),
   asyncHandler(async (req, res) => {
     const job = req.job;
     const { voice, language } = assertValidVoiceLanguage(
@@ -144,7 +144,7 @@ router.post(
 router.post(
   "/speech/word",
   ttsLimiter,
-  requireReadyJob(),
+  requireReadyJob({ headerOnly: true }),
   asyncHandler(async (req, res) => {
     if (demoConfig.enabled && demoConfig.disableWordTts) {
       throw new AppError(

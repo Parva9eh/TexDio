@@ -1,9 +1,13 @@
 import { PublicMessages } from "../utils/userErrors.js";
 
-export function errorHandler(err, _req, res, _next) {
-  console.error(err);
-
+export function errorHandler(err, req, res, _next) {
   const status = err.status ?? 500;
+  const type = err.type ? ` type=${err.type}` : "";
+  const route = req?.method && req?.path ? ` route=${req.method} ${req.path}` : "";
+  console.error(
+    `${err.name ?? "Error"} status=${status}${type} message=${err.message ?? ""}${route}`
+  );
+
   const isAppError = err.name === "AppError";
   const message = isAppError
     ? err.message

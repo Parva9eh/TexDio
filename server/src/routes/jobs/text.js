@@ -29,7 +29,7 @@ const translateLimiter = createRateLimiter({
 
 router.patch(
   "/text",
-  requireJob({ owner: true }),
+  requireJob({ owner: true, headerOnly: true }),
   asyncHandler(async (req, res) => {
     const job = req.job;
     if (job.status !== JobStatus.READY) {
@@ -61,6 +61,7 @@ router.post(
   requireJob({
     ready: true,
     owner: true,
+    headerOnly: true,
     readyMessage: PublicMessages.JOB_NOT_READY_TRANSLATE,
   }),
   asyncHandler(async (req, res) => {

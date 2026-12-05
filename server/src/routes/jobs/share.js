@@ -9,7 +9,7 @@ const router = Router({ mergeParams: true });
 
 router.post(
   "/share",
-  requireJob({ owner: true }),
+  requireJob({ owner: true, headerOnly: true }),
   asyncHandler(async (req, res) => {
     const job = req.job;
     if (job.status !== JobStatus.READY) {
