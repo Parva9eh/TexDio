@@ -95,14 +95,14 @@ export default function App() {
       ? {
           svg: "/favicon-texligent.svg",
           png32: "/favicon-texligent-32.png",
-          ico: "/favicon-texligent.ico",
-          apple: "/apple-touch-icon-texligent.png",
+          ico: "/favicon.ico",
+          apple: "/apple-touch-icon.png",
         }
       : {
           svg: "/favicon.svg",
           png32: "/favicon-32.png",
-          ico: "/favicon.ico",
-          apple: "/apple-touch-icon.png",
+          ico: "/favicon-texdio.ico",
+          apple: "/apple-touch-icon-texdio.png",
         };
     const setIcon = (selector, href) => {
       const link = document.querySelector(selector);

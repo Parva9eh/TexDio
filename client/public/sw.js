@@ -1,5 +1,5 @@
-const CACHE = "texdio-shell-v3";
-const PRECACHE = ["/manifest.json", "/favicon.svg"];
+const CACHE = "shell-v4";
+const PRECACHE = ["/manifest.json", "/favicon.ico"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
