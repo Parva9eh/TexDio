@@ -1,4 +1,4 @@
-const CACHE = "shell-v4";
+const CACHE = "shell-v5";
 const PRECACHE = ["/manifest.json", "/favicon.ico"];
 
 self.addEventListener("install", (event) => {
