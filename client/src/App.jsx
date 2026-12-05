@@ -82,22 +82,39 @@ export default function App() {
         ? "Texligent: understand any text"
         : "TexDio — Image to Text & Audio";
 
-    const links = [
-      ...document.querySelectorAll("link[rel='icon'], link[rel='apple-touch-icon']"),
-    ];
-    const saved = links.map((link) => link.getAttribute("href"));
-    const texligentIcons = {
-      "/favicon.svg": "/favicon-texligent.svg",
-      "/favicon-32.png": "/favicon-texligent-32.png",
-      "/favicon.ico": "/favicon-texligent.ico",
-      "/apple-touch-icon.png": "/apple-touch-icon-texligent.png",
+    const texligent = productMode === "texligent";
+    const theme = document.querySelector('meta[name="theme-color"]');
+    if (theme) theme.setAttribute("content", texligent ? "#0F5257" : "#1a237e");
+
+    const manifest = document.querySelector('link[rel="manifest"]');
+    if (manifest) {
+      manifest.setAttribute("href", texligent ? "/manifest.json" : "/manifest-texdio.json");
+    }
+
+    const icons = texligent
+      ? {
+          svg: "/favicon-texligent.svg",
+          png32: "/favicon-texligent-32.png",
+          ico: "/favicon-texligent.ico",
+          apple: "/apple-touch-icon-texligent.png",
+        }
+      : {
+          svg: "/favicon.svg",
+          png32: "/favicon-32.png",
+          ico: "/favicon.ico",
+          apple: "/apple-touch-icon.png",
+        };
+    const setIcon = (selector, href) => {
+      const link = document.querySelector(selector);
+      if (link) link.setAttribute("href", href);
     };
+    setIcon('link[rel="icon"][type="image/svg+xml"]', icons.svg);
+    setIcon('link[rel="icon"][sizes="32x32"]', icons.png32);
+    setIcon('link[rel="icon"][type="image/x-icon"]', icons.ico);
+    setIcon('link[rel="apple-touch-icon"]', icons.apple);
+
     const added = [];
-    if (productMode === "texligent") {
-      for (const link of links) {
-        const next = texligentIcons[link.getAttribute("href")];
-        if (next) link.setAttribute("href", next);
-      }
+    if (texligent) {
       for (const icon of [
         { href: "/favicon-texligent-16.png", sizes: "16x16" },
         { href: "/favicon-texligent-192.png", sizes: "192x192" },
@@ -113,9 +130,6 @@ export default function App() {
       }
     }
     return () => {
-      links.forEach((link, index) => {
-        if (saved[index]) link.setAttribute("href", saved[index]);
-      });
       added.forEach((link) => link.remove());
     };
   }, [productMode]);
