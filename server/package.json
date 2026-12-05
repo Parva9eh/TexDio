@@ -16,7 +16,7 @@
     "clarify:sample": "tsx scripts/clarify-sample.mjs"
   },
   "dependencies": {
-    "archiver": "^8.0.0",
+    "archiver": "^7.0.1",
     "cookie-parser": "^1.4.7",
     "cors": "^2.8.5",
     "dotenv": "^16.4.7",
@@ -24,7 +24,7 @@
     "express-fileupload": "^1.5.1",
     "mime-types": "^2.1.35",
     "redis": "^6.1.0",
-    "sharp": "^0.33.5",
+    "sharp": "^0.35.6",
     "tsx": "^4.23.0",
     "uuid": "^11.0.5"
   },
@@ -33,5 +33,8 @@
     "@types/express": "^5.0.6",
     "@types/node": "^26.1.1",
     "typescript": "^5.8.3"
+  },
+  "overrides": {
+    "qs": "6.17.1"
   }
 }
