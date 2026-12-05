@@ -105,6 +105,10 @@ export default function PrivacyModal({ open, onClose, productMode = "texdio" }) 
                   languages, tapping Listen also sends the explanation to Azure.
                 </li>
                 <li>
+                  <strong>Page views</strong> are counted by Vercel. That count
+                  does not use cookies.
+                </li>
+                <li>
                   Cover personal numbers before you upload. This is not legal,
                   medical, or financial advice.
                 </li>
@@ -145,8 +149,8 @@ export default function PrivacyModal({ open, onClose, productMode = "texdio" }) 
                 </li>
                 <li>
                   <strong>Analytics</strong> — Anonymous usage events (e.g. upload
-                  success) are stored in your browser session only — no cookies, no
-                  third-party trackers.
+                  success) stay in this browser session. Vercel counts page views.
+                  Neither uses cookies.
                 </li>
               </ul>
               <p>

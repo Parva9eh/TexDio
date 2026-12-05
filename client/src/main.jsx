@@ -1,5 +1,6 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import { Analytics } from "@vercel/analytics/react";
 import App from "./App.jsx";
 import ShareView from "./components/ShareView.jsx";
 import { ThemeProvider } from "./utils/theme.jsx";
@@ -23,5 +24,6 @@ createRoot(document.getElementById("root")).render(
     <ThemeProvider>
       {shareToken ? <ShareView token={shareToken} /> : <App />}
     </ThemeProvider>
+    <Analytics />
   </StrictMode>
 );
