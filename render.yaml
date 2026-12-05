@@ -22,6 +22,6 @@ services:
         value: "true"
       # Set the rest in the Render dashboard (secrets). Names only. Do not put keys here.
       # CLIENT_URL, AZURE_VISION_*, AZURE_SPEECH_*, AZURE_TRANSLATOR_*
-      # XAI_API_KEY, XAI_MODEL, CLARIFY_MAX_PER_HOUR
+      # XAI_API_KEY, XAI_MODEL, CLARIFY_MAX_PER_HOUR, CLARIFY_SPEAK_MAX_PER_HOUR, CLARIFY_DAILY_MAX
       # Optional: REDIS_URL, TTS_AUDIO_FORMAT, COOKIE_SECURE, COOKIE_SAMESITE, STORAGE_ROOT
       # This file does not say whether those values are already set on the live service.

@@ -11,7 +11,7 @@ export async function prepareClarifyImage(buffer) {
   }
 
   try {
-    const image = sharp(buffer, { failOn: "none" }).rotate();
+    const image = sharp(buffer, { failOn: "none", limitInputPixels: 40e6 }).rotate();
     const meta = await image.metadata();
     const edge = Math.max(meta.width ?? 0, meta.height ?? 0);
     const alreadySmallJpeg =

@@ -44,19 +44,32 @@ async function redisHit(key, windowMs) {
   };
 }
 
+/** Test-only stand-in for the Redis or memory store. Production leaves this unset. */
+let consumeForTests = null;
+
+export function setRateLimitConsumeForTests(fn) {
+  consumeForTests = fn;
+}
+
+/** Shared by the paid daily budget. Throws if the Redis store errors. */
+export async function consumeWindow(key, windowMs) {
+  if (consumeForTests) return consumeForTests(key, windowMs);
+  if (isRedisConfigured()) return redisHit(key, windowMs);
+  return memoryHit(key, windowMs);
+}
+
 export function createRateLimiter({
   windowMs,
   max,
   scope = "default",
   message = "Too many requests. Please wait a moment and try again.",
+  failClosed = false,
 }) {
   return async (req, res, next) => {
     try {
       const ip = getClientIp(req);
       const key = `${scope}:${ip}`;
-      const { count, resetAt } = isRedisConfigured()
-        ? await redisHit(key, windowMs)
-        : memoryHit(key, windowMs);
+      const { count, resetAt } = await consumeWindow(key, windowMs);
 
       const remaining = Math.max(0, max - count);
       res.setHeader("X-RateLimit-Limit", String(max));
@@ -75,8 +88,12 @@ export function createRateLimiter({
 
       return next();
     } catch (err) {
-      // Fail open to memory path on unexpected errors
       console.error("Rate limit error:", err.message);
+      if (failClosed) {
+        return res.status(503).json({
+          error: "Clarify is temporarily unavailable. Please try again later.",
+        });
+      }
       return next();
     }
   };

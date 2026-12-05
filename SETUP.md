@@ -187,8 +187,12 @@ AZURE_TRANSLATOR_REGION=global
 # Texligent. Leave XAI_MODEL unset for grok-4.20-0309-non-reasoning.
 XAI_API_KEY=paste-xai-key-here
 XAI_MODEL=
-# Shared hourly cap for POST /api/clarify and POST /api/clarify/speak. Default 20.
+# Hourly cap for POST /api/clarify, per IP. Default 20.
 CLARIFY_MAX_PER_HOUR=20
+# Optional. Hourly cap for POST /api/clarify/speak. Unset uses CLARIFY_MAX_PER_HOUR.
+# CLARIFY_SPEAK_MAX_PER_HOUR=
+# Optional. Paid explain and Listen calls per UTC day, for the whole server. Unset means no daily cap.
+# CLARIFY_DAILY_MAX=
 
 # Leave DEMO_MODE=false for local development (see "Public demo mode" below)
 DEMO_MODE=false
@@ -212,7 +216,7 @@ DEMO_MODE=false
 
 | File | Used by | Purpose |
 | ---- | ------- | ------- |
-| `server/.env.example` | Express API (local + Render) | Azure keys, `XAI_API_KEY`, `XAI_MODEL`, `CLARIFY_MAX_PER_HOUR`, `CLIENT_URL`, `DEMO_MODE` |
+| `server/.env.example` | Express API (local + Render) | Azure keys, `XAI_API_KEY`, `XAI_MODEL`, `CLARIFY_MAX_PER_HOUR`, `CLARIFY_SPEAK_MAX_PER_HOUR`, `CLARIFY_DAILY_MAX`, `CLIENT_URL`, `DEMO_MODE` |
 | `client/.env.example` | Vite (Vercel) | `VITE_API_URL` — baked in at build time |
 
 Local dev does not need `client/.env` — Vite proxies `/api` to `localhost:8080`.
@@ -329,6 +333,8 @@ AZURE_TRANSLATOR_REGION=global
 XAI_API_KEY=...
 XAI_MODEL=
 CLARIFY_MAX_PER_HOUR=20
+# CLARIFY_SPEAK_MAX_PER_HOUR=
+# CLARIFY_DAILY_MAX=
 
 DEMO_MODE=true
 ```
@@ -662,7 +668,9 @@ On Render, set these in the dashboard **Environment** tab and redeploy. Locally,
 | `DEMO_MAX_TEXT_CHARS` | 3000 | Max pasted or edited text length |
 | `DEMO_MAX_STORED_JOBS` | 300 | Rejects new jobs when at capacity (503) |
 | `DEMO_JOB_TTL_HOURS` | 24 | Auto-delete old jobs and files |
-| `CLARIFY_MAX_PER_HOUR` | 20 | Explain and Listen together (`POST /api/clarify` and `POST /api/clarify/speak`), per IP. This applies whether or not `DEMO_MODE` is true. |
+| `CLARIFY_MAX_PER_HOUR` | 20 | Explain (`POST /api/clarify`), per IP. This applies whether or not `DEMO_MODE` is true. |
+| `CLARIFY_SPEAK_MAX_PER_HOUR` | same as explain | Listen (`POST /api/clarify/speak`), per IP. Unset uses `CLARIFY_MAX_PER_HOUR`. |
+| `CLARIFY_DAILY_MAX` | unset | Paid explain and Listen calls per UTC day, for the whole server. Unset means no daily cap. |
 
 ### Features disabled in demo mode (defaults)
 

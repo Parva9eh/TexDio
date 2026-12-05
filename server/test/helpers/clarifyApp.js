@@ -1,27 +1,44 @@
 import express from "express";
 import fileUpload from "express-fileupload";
 import { errorHandler } from "../../src/middleware/errorHandler.js";
+import { clearRateLimitBuckets } from "../../src/middleware/rateLimit.js";
 
 /**
  * Mini app for clarify route tests.
- * The hourly cap is read when the router module loads, so the env is set
+ * The hourly caps are read when the router module loads, so the env is set
  * before a fresh import. A query string keeps that import off the module cache.
  */
-export async function startClarifyApp({ maxPerHour } = {}) {
-  if (maxPerHour == null) {
-    delete process.env.CLARIFY_MAX_PER_HOUR;
-  } else {
-    process.env.CLARIFY_MAX_PER_HOUR = String(maxPerHour);
-  }
+export async function startClarifyApp({
+  maxPerHour,
+  speakMaxPerHour,
+  dailyMax,
+} = {}) {
+  if (maxPerHour == null) delete process.env.CLARIFY_MAX_PER_HOUR;
+  else process.env.CLARIFY_MAX_PER_HOUR = String(maxPerHour);
+
+  if (speakMaxPerHour == null) delete process.env.CLARIFY_SPEAK_MAX_PER_HOUR;
+  else process.env.CLARIFY_SPEAK_MAX_PER_HOUR = String(speakMaxPerHour);
+
+  if (dailyMax == null) delete process.env.CLARIFY_DAILY_MAX;
+  else process.env.CLARIFY_DAILY_MAX = String(dailyMax);
+
+  clearRateLimitBuckets();
 
   const routerUrl = new URL("../../src/routes/clarify.js", import.meta.url);
   routerUrl.searchParams.set(
     "harness",
     `${Date.now()}-${Math.random().toString(16).slice(2)}`
   );
-  const { default: clarifyRouter } = await import(routerUrl.href);
+  const { default: clarifyRouter, clarifyGuard, speakGuard } = await import(
+    routerUrl.href
+  );
 
   const app = express();
+  app.use("/api/clarify/speak", speakGuard);
+  app.use("/api/clarify", (req, res, next) => {
+    if (req.path === "/speak") return next();
+    return clarifyGuard(req, res, next);
+  });
   app.use(express.json({ limit: "256kb" }));
   app.use(
     fileUpload({

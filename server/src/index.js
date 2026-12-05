@@ -1,4 +1,5 @@
 import { config as loadEnv } from "dotenv";
+import os from "os";
 import path from "path";
 import { fileURLToPath } from "url";
 import express from "express";
@@ -15,7 +16,7 @@ import fileUpload from "express-fileupload";
 import jobsRouter from "./routes/jobs/index.js";
 import regionsRouter from "./routes/regions.js";
 import shareRouter from "./routes/share.js";
-import clarifyRouter from "./routes/clarify.js";
+import clarifyRouter, { clarifyGuard, speakGuard } from "./routes/clarify.js";
 import { errorHandler } from "./middleware/errorHandler.js";
 import { rewriteLegacyApiPaths } from "./middleware/legacyApiPaths.js";
 import { securityHeaders } from "./middleware/security.js";
@@ -40,11 +41,19 @@ app.use(
   })
 );
 app.use(cookieParser());
+// Count clarify and Listen before the body is parsed or an image is decoded.
+app.use("/api/clarify/speak", speakGuard);
+app.use("/api/clarify", (req, res, next) => {
+  if (req.path === "/speak") return next();
+  return clarifyGuard(req, res, next);
+});
 app.use(express.json({ limit: "256kb" }));
 app.use(
   fileUpload({
     limits: { fileSize: 10 * 1024 * 1024 },
     abortOnLimit: true,
+    useTempFiles: true,
+    tempFileDir: os.tmpdir(),
   })
 );
 
