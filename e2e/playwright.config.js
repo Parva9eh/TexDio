@@ -18,7 +18,7 @@ export default defineConfig({
   webServer: process.env.E2E_BASE_URL
     ? undefined
     : {
-        command: "npm run dev --prefix ..",
+        command: "npm run dev --prefix ../client",
         url: "http://localhost:5173",
         reuseExistingServer: !process.env.CI,
         timeout: 120_000,
