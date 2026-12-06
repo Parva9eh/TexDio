@@ -1,33 +1,48 @@
 import { API_BASE } from "../config/api.js";
 import { getOwnerToken, setOwnerToken } from "../utils/session.js";
 
+const SERVICE_DOWN =
+  "We can't reach the service right now. Wait a minute and try again. Your text is still here.";
+
+function minutesUntil(response) {
+  const retryAfter = response.headers?.get?.("Retry-After");
+  if (retryAfter) {
+    const asNumber = Number(retryAfter);
+    if (Number.isFinite(asNumber)) return Math.max(1, Math.ceil(asNumber / 60));
+    const at = Date.parse(retryAfter);
+    if (!Number.isNaN(at)) return Math.max(1, Math.ceil((at - Date.now()) / 60000));
+  }
+  const reset = Number(response.headers?.get?.("X-RateLimit-Reset"));
+  if (!Number.isFinite(reset) || reset <= 0) return null;
+  const atMs = reset > 1e12 ? reset : reset * 1000;
+  const minutes = Math.ceil((atMs - Date.now()) / 60000);
+  return minutes > 0 ? minutes : null;
+}
+
+function limitMessage(response) {
+  const minutes = minutesUntil(response);
+  if (minutes == null) {
+    return "You've used all your tries for this hour. No return time was given.";
+  }
+  const unit = minutes === 1 ? "minute" : "minutes";
+  return `You've used all your tries for this hour. You can try again in about ${minutes} ${unit}.`;
+}
+
 function buildApiError(response, data) {
+  if (response.status === 429) return limitMessage(response);
   if (data?.error) return data.error;
 
-  if (import.meta.env.PROD) {
-    if (response.status === 404) {
-      return "The TexDio API was not found. Set VITE_API_URL to your Render URL including /api (e.g. https://YOUR-API.onrender.com/api), then redeploy Vercel.";
-    }
-    if (response.status === 403) {
-      return (
-        data?.error ??
-        "You don't have access to this session. Please start over."
-      );
-    }
-    if (response.status >= 500) {
-      return "The TexDio API is unavailable. Verify the backend is running and Azure keys are set.";
-    }
-    return "Something went wrong. Please try again.";
+  if (response.status === 403) {
+    return "You don't have access to this session. Please start over.";
   }
-
   if (response.status === 404) {
-    return "The TexDio API was not found. Start the backend with npm run dev from the project root.";
+    console.error(`Request failed status=404`);
+    return "That isn't available right now. Please start over.";
   }
-
   if (response.status >= 500) {
-    return "The TexDio server is unavailable or misconfigured. Run npm run dev from the project root and check server/.env.";
+    console.error(`Request failed status=${response.status}`);
+    return SERVICE_DOWN;
   }
-
   return "Something went wrong. Please try again.";
 }
 
@@ -58,12 +73,9 @@ async function request(path, options = {}) {
       credentials: "include",
       ...options,
     });
-  } catch {
-    throw new Error(
-      import.meta.env.PROD
-        ? "Can't reach the TexDio API. Check VITE_API_URL and that the backend is deployed."
-        : "Can't reach the TexDio server. Run npm run dev from the project root."
-    );
+  } catch (err) {
+    console.error("Request failed", err);
+    throw new Error(SERVICE_DOWN);
   }
 
   const data = await response.json().catch(() => null);
@@ -82,12 +94,9 @@ async function requestBlob(path, options = {}) {
       credentials: "include",
       ...options,
     });
-  } catch {
-    throw new Error(
-      import.meta.env.PROD
-        ? "Can't reach the TexDio API. Check VITE_API_URL and that the backend is deployed."
-        : "Can't reach the TexDio server. Run npm run dev from the project root."
-    );
+  } catch (err) {
+    console.error("Request failed", err);
+    throw new Error(SERVICE_DOWN);
   }
 
   if (!response.ok) {
@@ -122,15 +131,12 @@ export function getJob(id) {
   });
 }
 
-function clarifyNetworkError() {
-  return new Error(
-    import.meta.env.PROD
-      ? "Can't reach the TexDio API. Check VITE_API_URL and that the backend is deployed."
-      : "Can't reach the TexDio server. Run npm run dev from the project root."
-  );
+function clarifyNetworkError(err) {
+  console.error("Clarify request failed", err);
+  return new Error(SERVICE_DOWN);
 }
 
-export async function clarifyLetter({ file, text, language, onStage }) {
+export async function clarifyLetter({ file, text, language, onStage, signal }) {
   const headers = { Accept: "application/x-ndjson" };
   let response;
   try {
@@ -140,20 +146,21 @@ export async function clarifyLetter({ file, text, language, onStage }) {
       formData.append("language", language);
       response = await fetch(`${API_BASE}/clarify`, {
         method: "POST",
-        credentials: "include",
         headers,
         body: formData,
+        signal,
       });
     } else {
       response = await fetch(`${API_BASE}/clarify`, {
         method: "POST",
-        credentials: "include",
         headers: { ...headers, "Content-Type": "application/json" },
         body: JSON.stringify({ text, language }),
+        signal,
       });
     }
-  } catch {
-    throw clarifyNetworkError();
+  } catch (err) {
+    if (err?.name === "AbortError") throw err;
+    throw clarifyNetworkError(err);
   }
 
   if (!response.ok) {
@@ -206,12 +213,11 @@ export async function clarifySpeak({ text, language }) {
   try {
     response = await fetch(`${API_BASE}/clarify/speak`, {
       method: "POST",
-      credentials: "include",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ text, language }),
     });
-  } catch {
-    throw clarifyNetworkError();
+  } catch (err) {
+    throw clarifyNetworkError(err);
   }
 
   if (!response.ok) {

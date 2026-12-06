@@ -4,6 +4,9 @@ import { FALLBACK_REGIONS } from "../config/regions.js";
 import { CLARIFY_PHOTO_ACCEPT, isClarifyPhoto } from "../utils/imageFile.js";
 
 const DISCLAIMER = "Not legal advice. If it's important, confirm with the sender.";
+const CHECK_MESSAGE =
+  "Tick the box that says “I have covered personal info, or this is a sample.”";
+const CLARIFY_WAIT_MS = 100_000;
 
 const LANGUAGES = FALLBACK_REGIONS.filter(
   (region, index, all) =>
@@ -35,23 +38,30 @@ function isRtl(locale) {
 async function compressImage(file) {
   if (isHeic(file)) return file;
 
-  const bitmap = await createImageBitmap(file);
-  const scale = Math.min(1, 2000 / Math.max(bitmap.width, bitmap.height));
-  const width = Math.max(1, Math.round(bitmap.width * scale));
-  const height = Math.max(1, Math.round(bitmap.height * scale));
-  const canvas = document.createElement("canvas");
-  canvas.width = width;
-  canvas.height = height;
-  const context = canvas.getContext("2d");
-  if (!context) return file;
-  context.drawImage(bitmap, 0, 0, width, height);
-  bitmap.close?.();
+  try {
+    const bitmap = await createImageBitmap(file);
+    const scale = Math.min(1, 2000 / Math.max(bitmap.width, bitmap.height));
+    const width = Math.max(1, Math.round(bitmap.width * scale));
+    const height = Math.max(1, Math.round(bitmap.height * scale));
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const context = canvas.getContext("2d");
+    if (!context) return file;
+    context.drawImage(bitmap, 0, 0, width, height);
+    bitmap.close?.();
 
-  const blob = await new Promise((resolve) => {
-    canvas.toBlob(resolve, "image/jpeg", 0.82);
-  });
-  if (!blob) return file;
-  return new File([blob], "letter.jpg", { type: "image/jpeg" });
+    const blob = await new Promise((resolve, reject) => {
+      canvas.toBlob((next) => {
+        if (next) resolve(next);
+        else reject(new Error("empty image"));
+      }, "image/jpeg", 0.82);
+    });
+    return new File([blob], "letter.jpg", { type: "image/jpeg" });
+  } catch (err) {
+    console.error("Could not prepare the photo", err);
+    throw new Error("That photo couldn't be prepared. Try another photo, or paste the text.");
+  }
 }
 
 function resultText(result) {
@@ -504,11 +514,14 @@ export default function ClarifyLetter() {
   const [sample, setSample] = useState(false);
   const [step, setStep] = useState("add");
   const [copied, setCopied] = useState(false);
+  const [checkError, setCheckError] = useState("");
   const addRef = useRef(null);
   const checkRef = useRef(null);
   const alertRef = useRef(null);
   const resultHeadingRef = useRef(null);
-  const focusKey = `${step}|${error}|${result ? "ready" : ""}`;
+  const abortRef = useRef(null);
+  const cancelRef = useRef(false);
+  const focusKey = `${step}|${error}|${checkError}|${result ? "ready" : ""}`;
   const lastFocusKey = useRef(focusKey);
 
   const hasLetter = useMemo(
@@ -529,6 +542,10 @@ export default function ClarifyLetter() {
   useEffect(() => {
     if (lastFocusKey.current === focusKey) return;
     lastFocusKey.current = focusKey;
+    if (checkError) {
+      checkRef.current?.focus();
+      return;
+    }
     if (error) {
       alertRef.current?.focus();
       return;
@@ -538,7 +555,7 @@ export default function ClarifyLetter() {
       return;
     }
     (step === "check" ? checkRef : addRef).current?.focus();
-  }, [focusKey, step, error]);
+  }, [focusKey, step, error, checkError]);
 
   function chooseFile(nextFile) {
     setResult(null);
@@ -582,6 +599,7 @@ export default function ClarifyLetter() {
     setResult(null);
     setSample(false);
     setError("");
+    setCheckError("");
     setCopied(false);
     setStep("add");
     window.dispatchEvent(new CustomEvent("texligent-reset"));
@@ -604,7 +622,8 @@ export default function ClarifyLetter() {
     event.preventDefault();
     if (loading) return;
     if (!accepted) {
-      setError("Tick the box above first.");
+      setError("");
+      setCheckError(CHECK_MESSAGE);
       return;
     }
     if (!hasLetter) {
@@ -615,8 +634,13 @@ export default function ClarifyLetter() {
     setLoading(true);
     setStage(file ? "reading" : "writing");
     setError("");
+    setCheckError("");
     setResult(null);
     setCopied(false);
+    const controller = new AbortController();
+    abortRef.current = controller;
+    cancelRef.current = false;
+    const timer = setTimeout(() => controller.abort(), CLARIFY_WAIT_MS);
     try {
       const image = file ? await compressImage(file) : null;
       const next = await clarifyLetter({
@@ -624,17 +648,33 @@ export default function ClarifyLetter() {
         text: file ? undefined : text.trim(),
         language,
         onStage: setStage,
+        signal: controller.signal,
       });
       setSample(false);
       setResult(next);
       setStep("understand");
       markExplained();
     } catch (err) {
-      setError(err.message || "We couldn't clarify that text.");
+      if (err?.name === "AbortError") {
+        setError(
+          cancelRef.current
+            ? "Stopped. Your text is still here."
+            : "That took too long. Your text is still here. Try again."
+        );
+      } else {
+        setError(err.message || "We couldn't clarify that text.");
+      }
     } finally {
+      clearTimeout(timer);
+      abortRef.current = null;
       setLoading(false);
       setStage("");
     }
+  }
+
+  function cancelClarify() {
+    cancelRef.current = true;
+    abortRef.current?.abort();
   }
 
   async function copyResult() {
@@ -790,13 +830,21 @@ export default function ClarifyLetter() {
               ref={checkRef}
               type="checkbox"
               checked={accepted}
+              aria-invalid={checkError ? "true" : undefined}
+              aria-describedby={checkError ? "clarify-check-error" : undefined}
               onChange={(event) => {
                 setAccepted(event.target.checked);
-                if (event.target.checked) setError("");
+                if (event.target.checked) {
+                  setError("");
+                  setCheckError("");
+                }
               }}
             />
             <span>I have covered personal info, or this is a sample.</span>
           </label>
+          <p id="clarify-check-error" className="clarify-error" role="alert">
+            {checkError}
+          </p>
           <label className="clarify-field" htmlFor="clarify-language">
             Plain language
             <select
@@ -823,6 +871,11 @@ export default function ClarifyLetter() {
           >
             Clarify
           </button>
+          {loading ? (
+            <button type="button" className="clarify-next clarify-next--quiet" onClick={cancelClarify}>
+              Cancel
+            </button>
+          ) : null}
         </div>
       )}
 

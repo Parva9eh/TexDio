@@ -194,7 +194,11 @@ router.post(
       throw new AppError("Add a photo of the text, or paste it.", 400);
     }
 
-    const result = await clarifyText({ text, language });
+    const result = await clarifyText({
+      text,
+      language,
+      source: file ? "photo" : "paste",
+    });
     if (stream) {
       res.write(`${JSON.stringify({ result })}\n`);
       res.end();
