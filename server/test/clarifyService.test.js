@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, test } from "node:test";
 import { installFetchStub, restoreFetch } from "./helpers/fetchStub.js";
-import { CLARIFY_TEXT_MAX, clarifyText } from "../src/services/clarifyService.js";
+import {
+  CLARIFY_TEXT_MAX,
+  clarifyText,
+  parseClarifyLanguage,
+} from "../src/services/clarifyService.js";
 
 const RESULT = {
   documentType: "notice",
@@ -123,5 +127,162 @@ describe("clarify text", { concurrency: false }, () => {
     );
     assert.equal(error.status, 413);
     assert.match(error.message, /Paste at most/);
+  });
+
+  test("a missing key fails before any request", async () => {
+    delete process.env.XAI_API_KEY;
+    let called = false;
+    installFetchStub({
+      "api.x.ai": async () => {
+        called = true;
+        return modelReply(JSON.stringify(RESULT));
+      },
+    });
+    const error = await clarifyText({ text: "Amount due today.", language: "en-CA" }).then(
+      () => null,
+      (err) => err
+    );
+    assert.equal(called, false);
+    assert.equal(error.status, 503);
+  });
+
+  test("the request uses the default model, temperature, and a strict schema", async () => {
+    delete process.env.XAI_MODEL;
+    await clarifyText({ text: "Amount due today.", language: "en-CA" });
+    assert.equal(captured.model, "grok-4.20-0309-non-reasoning");
+    assert.equal(captured.temperature, 0);
+    assert.equal(captured.response_format.json_schema.strict, true);
+    assert.match(captured.messages[1].content, /<<<LETTER-/);
+  });
+
+  test("status codes from the model are mapped, and the letter stays out of the log", async () => {
+    const phrase = "SECRET MIDDLE PHRASE";
+    const letter = `${"Opening words. ".repeat(12)}${phrase} stays later.`;
+    const logs = [];
+    const original = console.error;
+    console.error = (...args) => logs.push(args.map(String).join(" "));
+    const cases = [
+      [429, 429],
+      [400, 502],
+      [401, 502],
+      [500, 502],
+    ];
+    try {
+      for (const [status, expected] of cases) {
+        installFetchStub({
+          "api.x.ai": async () =>
+            new Response(
+              JSON.stringify({ error: { message: `quoted ${phrase}`, code: "bad" } }),
+              { status, headers: { "content-type": "application/json" } }
+            ),
+        });
+        const error = await clarifyText({ text: letter, language: "en-CA" }).then(
+          () => null,
+          (err) => err
+        );
+        assert.equal(error.status, expected);
+        assert.equal(String(error.message).includes(phrase), false);
+      }
+      const logged = logs.join("\n");
+      assert.equal(logged.includes(phrase), false);
+      assert.equal(logged.includes("test-key"), false);
+    } finally {
+      console.error = original;
+    }
+  });
+
+  test("a network failure and a timeout use different statuses", async () => {
+    installFetchStub({
+      "api.x.ai": async () => {
+        throw new TypeError("socket");
+      },
+    });
+    const network = await clarifyText({ text: "Amount due today.", language: "en-CA" }).then(
+      () => null,
+      (err) => err
+    );
+    assert.equal(network.status, 502);
+
+    installFetchStub({
+      "api.x.ai": async () => {
+        const err = new Error("timed out");
+        err.name = "TimeoutError";
+        throw err;
+      },
+    });
+    const timeout = await clarifyText({ text: "Amount due today.", language: "en-CA" }).then(
+      () => null,
+      (err) => err
+    );
+    assert.equal(timeout.status, 504);
+    assert.match(timeout.message, /took too long/);
+  });
+
+  test("non-JSON, empty choices, and the text null are failures", async () => {
+    for (const content of ["{", "", "null"]) {
+      installFetchStub({
+        "api.x.ai": async () => modelReply(content),
+      });
+      const error = await clarifyText({ text: "Amount due today.", language: "en-CA" }).then(
+        () => null,
+        (err) => err
+      );
+      assert.equal(error.status, 502);
+    }
+    installFetchStub({
+      "api.x.ai": async () =>
+        new Response(JSON.stringify({ choices: [] }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        }),
+    });
+    const empty = await clarifyText({ text: "Amount due today.", language: "en-CA" }).then(
+      () => null,
+      (err) => err
+    );
+    assert.equal(empty.status, 502);
+  });
+
+  test("an object payload still has to match a quote", async () => {
+    installFetchStub({
+      "api.x.ai": async () =>
+        new Response(
+          JSON.stringify({
+            choices: [
+              {
+                finish_reason: "stop",
+                message: {
+                  content: {
+                    ...RESULT,
+                    actions: [
+                      { step: "Pay now", sourceQuote: "Amount due today.", confirmed: true },
+                      {
+                        step: "The text says this amount is due.",
+                        sourceQuote: "not in the letter",
+                        confirmed: true,
+                      },
+                    ],
+                  },
+                },
+              },
+            ],
+          }),
+          { status: 200, headers: { "content-type": "application/json" } }
+        ),
+    });
+    const result = await clarifyText({ text: "Amount due today.", language: "en-CA" });
+    assert.deepEqual(result.actions, []);
+    assert.ok(result.unclear.includes("Pay now"));
+    assert.deepEqual(result.unconfirmed, [{ kind: "action", sourceQuote: "not in the letter" }]);
+  });
+
+  test("parseClarifyLanguage accepts a trimmed tag and rejects junk", () => {
+    assert.equal(parseClarifyLanguage(undefined), "en-CA");
+    assert.equal(parseClarifyLanguage(null), "en-CA");
+    assert.equal(parseClarifyLanguage(""), "en-CA");
+    assert.equal(parseClarifyLanguage(" fr-FR "), "fr-FR");
+    for (const value of ["en_US", "x", "not a lang"]) {
+      assert.throws(() => parseClarifyLanguage(value), (err) => err.status === 400);
+    }
   });
 });

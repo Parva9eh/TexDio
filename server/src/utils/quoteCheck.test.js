@@ -37,6 +37,8 @@ describe("quoteAppearsInText", () => {
   });
 });
 
+// Pins the current quote rules: near-miss amounts, date mismatches, NFKC,
+// list caps, empty items, and junk input. A one-character quote stays rejected.
 describe("applyQuoteChecks", () => {
   it("keeps a deadline when the quote matches, even if the date label is normalized", () => {
     const checked = applyQuoteChecks(
