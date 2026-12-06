@@ -132,47 +132,68 @@ function speechWords(value) {
     .filter((word) => word.length > 3);
 }
 
+function digitRuns(value) {
+  return normalizeSpeech(value).match(/\d+/g) ?? [];
+}
+
 function alreadySaid(spoken, value) {
   if (contained(spoken, value)) return true;
+  const runs = digitRuns(value);
+  if (runs.some((run) => !digitRuns(spoken).includes(run))) return false;
   const words = speechWords(value);
-  if (words.length < 4) return false;
+  if (words.length < 2) return runs.length > 0;
   const said = new Set(speechWords(spoken));
   const known = words.filter((word) => said.has(word)).length;
   return known / words.length >= 0.5;
 }
 
+function sentence(line) {
+  const text = String(line || "").trim();
+  if (!text) return "";
+  return /[.!?…]$/.test(text) ? text : `${text}.`;
+}
+
 function speechScript(result, sample, language) {
   const english = language.toLowerCase().startsWith("en");
   const lines = [];
+  const spoken = () => lines.join(" ");
+  const coveredLater = (part) => {
+    const candidate = normalizeSpeech(part);
+    return result.unclear?.some((note) => {
+      const later = normalizeSpeech(note || "");
+      return later.length > candidate.length && later.includes(candidate);
+    });
+  };
   const say = (line) => {
     const next = line?.trim();
-    if (!next || alreadySaid(lines.join(" "), next)) return;
-    lines.push(next);
+    if (!next || alreadySaid(spoken(), next) || coveredLater(next)) return;
+    lines.push(sentence(next));
   };
-  const sayParts = (parts) => {
-    const fresh = parts.filter((part) => {
-      if (!part || alreadySaid(lines.join(" "), part)) return false;
-      const candidate = normalizeSpeech(part);
-      return !result.unclear?.some((note) => {
-        const later = normalizeSpeech(note || "");
-        return later !== candidate && later.includes(candidate);
-      });
-    });
-    if (fresh.length) lines.push(fresh.join(". "));
+  const sayPair = (gloss, fact) => {
+    const glossFresh = gloss && !alreadySaid(spoken(), gloss) && !coveredLater(gloss);
+    const factFresh = fact && !alreadySaid(spoken(), fact) && !coveredLater(fact);
+    if (glossFresh && factFresh) {
+      const lead = sentence(gloss).replace(/[.!?…]$/, "");
+      lines.push(sentence(`${lead}, ${fact}`));
+    }
+    else if (glossFresh) say(gloss);
+    else if (factFresh) say(fact);
   };
 
-  if (sample && english) say("This is a sample, not your text.");
-  say(result.summary);
+  const summary = result.summary?.trim() || "";
+  if (sample && english && !/\bsample\b/i.test(summary)) {
+    say("This is a sample, not your text.");
+  }
+  say(summary);
   result.actions?.forEach((item) => say(item.step));
-  result.deadlines?.forEach((item) => sayParts([item.date, item.whatHappens]));
-  result.amounts?.forEach((item) => sayParts([item.amount, item.whatFor]));
-  result.contacts?.forEach((item) => sayParts([item.name, item.how]));
+  result.deadlines?.forEach((item) => sayPair(item.whatHappens, item.date));
+  result.amounts?.forEach((item) => sayPair(item.whatFor, item.amount));
+  result.contacts?.forEach((item) => sayPair(item.name, item.how));
   result.unclear?.forEach((item) => {
     const next = item?.trim();
-    if (next && !contained(lines.join(" "), next)) lines.push(next);
+    if (next && !contained(spoken(), next)) lines.push(sentence(next));
   });
-  if (english) say(DISCLAIMER);
-  return lines.join("\n");
+  return lines.join(" ");
 }
 
 function SourceQuote({ children, lit, confirmed = true }) {
@@ -184,7 +205,11 @@ function SourceQuote({ children, lit, confirmed = true }) {
   ]
     .filter(Boolean)
     .join(" ");
-  return <q className={className}>{children}</q>;
+  return (
+    <q className={className} dir="auto">
+      {children}
+    </q>
+  );
 }
 
 function MarginPair({ quote, note, lit, confirmed = true, onToggle }) {
@@ -214,7 +239,16 @@ function MarginPair({ quote, note, lit, confirmed = true, onToggle }) {
   );
 }
 
-function Result({ result, onCopy, onStartOver, copied, rtl, sample, language }) {
+function Result({
+  result,
+  onCopy,
+  onStartOver,
+  copied,
+  rtl,
+  sample,
+  language,
+  headingRef,
+}) {
   const [lit, setLit] = useState("");
   const [listenState, setListenState] = useState("idle");
   const [speechNote, setSpeechNote] = useState("");
@@ -290,23 +324,37 @@ function Result({ result, onCopy, onStartOver, copied, rtl, sample, language }) 
   }
 
   return (
-    <div className={rtl ? "clarify-result is-rtl" : "clarify-result"} dir={rtl ? "rtl" : "ltr"}>
-      {sample ? <p className="clarify-sample">This is a sample, not your text.</p> : null}
+    <div
+      className={rtl ? "clarify-result is-rtl" : "clarify-result"}
+      lang={language}
+      dir={rtl ? "rtl" : "ltr"}
+    >
+      {sample ? (
+        <p className="clarify-sample" lang="en">
+          This is a sample, not your text.
+        </p>
+      ) : null}
       <section className="clarify-card">
-        <h3>What this is</h3>
+        <h3 lang="en" tabIndex={-1} ref={headingRef}>
+          What this is
+        </h3>
         {result.documentType ? (
           <span className="clarify-chip">{result.documentType}</span>
         ) : null}
         <p className="clarify-lede">{result.summary || result.from || "Text"}</p>
-        {result.from ? <p className="clarify-from">From {result.from}</p> : null}
+        {result.from ? (
+          <p className="clarify-from" lang="en">
+            From {result.from}
+          </p>
+        ) : null}
       </section>
 
       {result.actions?.length > 0 && (
         <section className="clarify-card">
-          <h3>What to do</h3>
+          <h3 lang="en">What to do</h3>
           <ol className="clarify-steps-list">
-            {result.actions.map((item) => (
-              <li key={`${item.step}-${item.sourceQuote}`}>
+            {result.actions.map((item, index) => (
+              <li key={`action-${index}`}>
                 <MarginPair
                   quote={item.sourceQuote}
                   lit={lit === item.sourceQuote}
@@ -320,10 +368,10 @@ function Result({ result, onCopy, onStartOver, copied, rtl, sample, language }) 
 
       {hasKeyFacts && (
         <section className="clarify-key">
-          <h3>Deadlines and amounts</h3>
+          <h3 lang="en">Deadlines and amounts</h3>
           <ul>
-            {result.deadlines?.map((item) => (
-              <li key={`${item.date}-${item.sourceQuote}`}>
+            {result.deadlines?.map((item, index) => (
+              <li key={`deadline-${index}`}>
                 <MarginPair
                   quote={item.sourceQuote}
                   lit={lit === item.sourceQuote}
@@ -339,8 +387,8 @@ function Result({ result, onCopy, onStartOver, copied, rtl, sample, language }) 
                 />
               </li>
             ))}
-            {result.amounts?.map((item) => (
-              <li key={`${item.amount}-${item.sourceQuote}`}>
+            {result.amounts?.map((item, index) => (
+              <li key={`amount-${index}`}>
                 <MarginPair
                   quote={item.sourceQuote}
                   lit={lit === item.sourceQuote}
@@ -360,10 +408,10 @@ function Result({ result, onCopy, onStartOver, copied, rtl, sample, language }) 
 
       {result.contacts?.length > 0 && (
         <section className="clarify-card">
-          <h3>Who to contact</h3>
+          <h3 lang="en">Who to contact</h3>
           <ul>
-            {result.contacts.map((item) => (
-              <li key={`${item.name}-${item.how}-${item.sourceQuote}`}>
+            {result.contacts.map((item, index) => (
+              <li key={`contact-${index}`}>
                 <MarginPair
                   quote={item.sourceQuote}
                   note={
@@ -381,10 +429,10 @@ function Result({ result, onCopy, onStartOver, copied, rtl, sample, language }) 
 
       {result.unclear?.length > 0 && (
         <section className="clarify-card">
-          <h3>Not sure</h3>
+          <h3 lang="en">Not sure</h3>
           <ul>
-            {result.unclear.map((item) => (
-              <li key={item}>{item}</li>
+            {result.unclear.map((item, index) => (
+              <li key={`unclear-${index}`}>{item}</li>
             ))}
           </ul>
         </section>
@@ -392,14 +440,18 @@ function Result({ result, onCopy, onStartOver, copied, rtl, sample, language }) 
 
       {result.unconfirmed?.length > 0 && (
         <section className="clarify-card">
-          <h3>Couldn't confirm</h3>
+          <h3 lang="en">Couldn't confirm</h3>
           <ul>
-            {result.unconfirmed.map((item) => (
-              <li key={`${item.kind}-${item.sourceQuote}`}>
+            {result.unconfirmed.map((item, index) => (
+              <li key={`unconfirmed-${index}`}>
                 <MarginPair
                   quote={item.sourceQuote}
                   confirmed={false}
-                  note={<span className="clarify-note">Couldn't confirm this. Check the original.</span>}
+                  note={
+                    <span className="clarify-note" lang="en">
+                      Couldn't confirm this. Check the original.
+                    </span>
+                  }
                 />
               </li>
             ))}
@@ -411,6 +463,7 @@ function Result({ result, onCopy, onStartOver, copied, rtl, sample, language }) 
         <button
           type="button"
           className="clarify-listen"
+          lang="en"
           aria-pressed={listenState === "playing"}
           onClick={toggleSpeak}
         >
@@ -420,15 +473,19 @@ function Result({ result, onCopy, onStartOver, copied, rtl, sample, language }) 
               ? "Getting the voice…"
               : "Listen"}
         </button>
-        <button type="button" className="clarify-textlink" onClick={onCopy}>
+        <button type="button" className="clarify-textlink" lang="en" onClick={onCopy}>
           {copied ? "Copied" : "Copy"}
         </button>
-        <button type="button" className="clarify-textlink" onClick={onStartOver}>
+        <button type="button" className="clarify-textlink" lang="en" onClick={onStartOver}>
           Start over
         </button>
       </div>
-      {speechNote ? <p className="clarify-speech-note">{speechNote}</p> : null}
-      <p className="clarify-disclaimer">{DISCLAIMER}</p>
+      <p className="clarify-speech-note" role="status" lang="en">
+        {speechNote}
+      </p>
+      <p className="clarify-disclaimer" lang="en">
+        {DISCLAIMER}
+      </p>
     </div>
   );
 }
@@ -447,6 +504,12 @@ export default function ClarifyLetter() {
   const [sample, setSample] = useState(false);
   const [step, setStep] = useState("add");
   const [copied, setCopied] = useState(false);
+  const addRef = useRef(null);
+  const checkRef = useRef(null);
+  const alertRef = useRef(null);
+  const resultHeadingRef = useRef(null);
+  const focusKey = `${step}|${error}|${result ? "ready" : ""}`;
+  const lastFocusKey = useRef(focusKey);
 
   const hasLetter = useMemo(
     () => Boolean(file) || Boolean(text.trim()),
@@ -462,6 +525,20 @@ export default function ClarifyLetter() {
     window.addEventListener("texligent-try-example", onTryExample);
     return () => window.removeEventListener("texligent-try-example", onTryExample);
   }, []);
+
+  useEffect(() => {
+    if (lastFocusKey.current === focusKey) return;
+    lastFocusKey.current = focusKey;
+    if (error) {
+      alertRef.current?.focus();
+      return;
+    }
+    if (step === "understand") {
+      resultHeadingRef.current?.focus();
+      return;
+    }
+    (step === "check" ? checkRef : addRef).current?.focus();
+  }, [focusKey, step, error]);
 
   function chooseFile(nextFile) {
     setResult(null);
@@ -569,8 +646,28 @@ export default function ClarifyLetter() {
     }
   }
 
+  const statusText = loading
+    ? STAGE_LABEL[stage] || STAGE_LABEL.writing
+    : copied
+      ? "Copied"
+      : result && step === "understand"
+        ? "Explanation ready"
+        : "";
+
   return (
     <form className="clarify" onSubmit={handleSubmit}>
+      <p className="clarify-status" role="status" lang="en">
+        {statusText}
+      </p>
+      <p
+        ref={alertRef}
+        className="clarify-error"
+        role="alert"
+        lang="en"
+        tabIndex={-1}
+      >
+        {error}
+      </p>
       {step !== "understand" && (
       <ol className="clarify-progress" aria-label="Steps">
         {STEPS.map((item, index) => {
@@ -613,6 +710,7 @@ export default function ClarifyLetter() {
         <div className="clarify-panel">
           <label className={hasLetter ? "clarify-photo is-quiet" : "clarify-photo"}>
             <input
+              ref={addRef}
               type="file"
               accept={CLARIFY_PHOTO_ACCEPT}
               onChange={(event) => {
@@ -662,11 +760,6 @@ export default function ClarifyLetter() {
           <button type="button" className="clarify-example" onClick={tryExample}>
             No letter handy? <span className="clarify-example__action">Try an example</span>
           </button>
-          {error ? (
-            <p className="clarify-error" role="alert">
-              {error}
-            </p>
-          ) : null}
           {hasLetter ? (
             <button type="button" className="clarify-next" onClick={goToCheck}>
               Continue
@@ -694,6 +787,7 @@ export default function ClarifyLetter() {
           <p className="clarify-cover">Cover your personal info first.</p>
           <label className="clarify-check">
             <input
+              ref={checkRef}
               type="checkbox"
               checked={accepted}
               onChange={(event) => {
@@ -717,17 +811,16 @@ export default function ClarifyLetter() {
               ))}
             </select>
           </label>
-          {error ? (
-            <p className="clarify-error" role="alert">
-              {error}
+          {language.toLowerCase().startsWith("en") ? null : (
+            <p className="clarify-hint" lang="en">
+              Buttons and headings stay in English.
             </p>
-          ) : null}
-          {loading ? (
-            <p className="clarify-status" role="status">
-              {STAGE_LABEL[stage] || STAGE_LABEL.writing}
-            </p>
-          ) : null}
-          <button type="submit" className="clarify-next" disabled={loading}>
+          )}
+          <button
+            type="submit"
+            className="clarify-next"
+            aria-disabled={loading ? "true" : undefined}
+          >
             Clarify
           </button>
         </div>
@@ -740,6 +833,7 @@ export default function ClarifyLetter() {
           language={language}
           sample={sample}
           copied={copied}
+          headingRef={resultHeadingRef}
           onCopy={copyResult}
           onStartOver={startOver}
         />

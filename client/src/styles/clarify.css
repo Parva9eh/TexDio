@@ -468,6 +468,11 @@ body:has(.app--texligent) {
   background: var(--color-primary-dark);
 }
 
+.clarify-photo:focus-within {
+  outline: none;
+  box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--color-primary);
+}
+
 .clarify-next {
   border: 0;
   background: var(--color-primary);
@@ -705,10 +710,20 @@ body:has(.app--texligent) {
   }
 }
 
-@media (max-width: 640px) {
-  .clarify-result {
-    padding-bottom: 4.75rem;
-  }
+.clarify-status:empty,
+.clarify-error:empty,
+.clarify-speech-note:empty {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+}
+
+.clarify-card h3:focus {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
 }
 
 .clarify-card h3,
@@ -809,11 +824,8 @@ body:has(.app--texligent) {
 
 @media (max-width: 640px) {
   .clarify-listen {
-    position: fixed;
-    z-index: 20;
-    inset-inline: max(0.75rem, calc((100vw - 28rem) / 2));
-    bottom: 0.75rem;
-    width: auto;
+    align-self: stretch;
+    width: 100%;
     min-height: 48px;
     border-radius: 14px;
     background: var(--color-primary);
@@ -871,6 +883,7 @@ body:has(.app--texligent) {
 .clarify-quote {
   display: block;
   quotes: none;
+  unicode-bidi: isolate;
   max-width: 60ch;
   margin: 0.4rem 0 0;
   overflow-wrap: anywhere;
